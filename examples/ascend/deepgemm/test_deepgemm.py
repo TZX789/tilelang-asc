@@ -30,6 +30,25 @@ def test_bf16_dense_alpha_accumulation():
 
 
 @tilelang.testing.requires_ascend
+def test_bf16_dense_all_dims_dynamic():
+    from .config import GemmConfig, Major
+    from .kernels.bf16_gemm import build_bf16_gemm
+
+    config = GemmConfig(
+        block_m=64, block_n=64, block_k=64, mad_m=64, mad_n=64, mad_k=32,
+        num_l1_stages=2, num_l0_stages=2, num_epilogue_stages=1, num_l1_sf_stages=1,
+        sf_k_blocks=1, l2_ctrl_a=0, l2_ctrl_b=0, l2_ctrl_store_cd=0, num_blocks=1, direct_store=True,
+    )
+    kernel = build_bf16_gemm(None, None, None, Major.K, Major.K, "float32", False, config)
+    # Reuse the same kernel for a full tile and then for M, N, and K tails.
+    for m, n, k in [(64, 64, 64), (81, 96, 160)]:
+        a, b = _input((m, k), 0), _input((n, k), 1)
+        d = torch.full((m, n), torch.nan, dtype=torch.float32, device="npu")
+        kernel(a.to(device="npu", dtype=torch.bfloat16), b.to(device="npu", dtype=torch.bfloat16), d, 1.0)
+        torch.testing.assert_close(d.cpu(), a @ b.T, rtol=0, atol=0)
+
+
+@tilelang.testing.requires_ascend
 def test_fp8_batched_scales():
     a, b = _input((2, 17, 64), 0), _input((2, 32, 64), 1)
     sfa = torch.full((2, 17, 2), 0.5, device="npu")
