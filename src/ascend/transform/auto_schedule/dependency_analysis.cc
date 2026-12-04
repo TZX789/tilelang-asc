@@ -27,9 +27,12 @@
 #include "ascend/op/utils.h"
 
 #include <algorithm>
+#include <chrono>
 #include <functional>
+#include <iostream>
 #include <iterator>
 #include <set>
+#include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -51,6 +54,59 @@ namespace tl {
 namespace ascend {
 
 using namespace tirx;
+
+// ============================================================================
+// Dependency-analysis phase timing (debug instrumentation)
+// ============================================================================
+struct DependencyPhaseAccum {
+  static std::unordered_map<std::string, double> &Time() {
+    static std::unordered_map<std::string, double> m;
+    return m;
+  }
+  static std::unordered_map<std::string, double> &Count() {
+    static std::unordered_map<std::string, double> m;
+    return m;
+  }
+  static std::unordered_map<std::string, double> &Size() {
+    static std::unordered_map<std::string, double> m;
+    return m;
+  }
+  const char *name;
+  std::chrono::steady_clock::time_point start;
+  explicit DependencyPhaseAccum(const char *n)
+      : name(n), start(std::chrono::steady_clock::now()) {}
+  ~DependencyPhaseAccum() {
+    double ms = std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - start)
+                    .count();
+    Time()[name] += ms;
+    Count()[std::string("cnt:") + name] += 1.0;
+  }
+  static void RecordSize(const char *n, size_t v) {
+    double d = static_cast<double>(v);
+    Size()[n] += d;
+    std::string max_key = std::string("max:") + n;
+    if (Size().find(max_key) == Size().end() || Size()[max_key] < d)
+      Size()[max_key] = d;
+    Count()[std::string("size_cnt:") + n] += 1.0;
+  }
+  static void Dump() {
+    for (const auto &kv : Time())
+      std::cerr << "[DEP_TIME] " << kv.first << ": " << kv.second << " ms"
+                << std::endl;
+    for (const auto &kv : Count())
+      std::cerr << "[DEP_CNT] " << kv.first << ": "
+                << static_cast<long long>(kv.second) << std::endl;
+    for (const auto &kv : Size())
+      std::cerr << "[DEP_SIZE] " << kv.first << ": "
+                << static_cast<long long>(kv.second) << std::endl;
+  }
+  static void Reset() {
+    Time().clear();
+    Count().clear();
+    Size().clear();
+  }
+};
 
 // An undefined storage key groups explicit conflicts between distinct storage.
 using CoveredDependencyMap =
@@ -123,6 +179,7 @@ bool RegionsMayConflict(const ConstrSet &a_ctx, const BufferRegion &a_region,
                         const ConflictHintList &root_conflicts,
                         Optional<PrimExpr> a_pitch,
                         Optional<PrimExpr> b_pitch) {
+  DependencyPhaseAccum _total("RegionsMayConflict:total");
   const bool cross = offset != 0;
   if (cross && loop == nullptr)
     return false;
@@ -181,80 +238,126 @@ bool RegionsMayConflict(const ConstrSet &a_ctx, const BufferRegion &a_region,
         b_sub.Set(var, var.copy_with_suffix("_c"));
     }
   };
-  if (cross) {
-    if (offset < 0) {
-      std::vector<const ControlNode *> iteration_nest =
-          num_storage_owners > 1
-              ? loop->GetAncestorControls()
-              : StorageIterationNest(loop, a_region->buffer->data);
-      ICHECK(!iteration_nest.empty());
-      seed_iteration_vars(iteration_nest.front());
-      Var pivot_lv = iteration_nest.front()->control->loop_var;
-      a_local_ctx = a_local_ctx.RenameFrom("_p", a_sub, pivot_lv);
-      b_local_ctx = b_local_ctx.RenameFrom("_c", b_sub, pivot_lv);
-      if (num_storage_owners <= 1) {
-        PrimExpr different_iteration = Bool(false);
-        for (const ControlNode *control : iteration_nest) {
-          Var iteration = control->control->loop_var;
-          PrimExpr p = Substitute(iteration, a_sub);
-          PrimExpr c = Substitute(iteration, b_sub);
-          different_iteration = different_iteration || (p != c);
+  {
+    DependencyPhaseAccum _t("RegionsMayConflict:cross_setup");
+    if (cross) {
+      if (offset < 0) {
+        std::vector<const ControlNode *> iteration_nest =
+            num_storage_owners > 1
+                ? loop->GetAncestorControls()
+                : StorageIterationNest(loop, a_region->buffer->data);
+        ICHECK(!iteration_nest.empty());
+        seed_iteration_vars(iteration_nest.front());
+        Var pivot_lv = iteration_nest.front()->control->loop_var;
+        a_local_ctx = a_local_ctx.RenameFrom("_p", a_sub, pivot_lv);
+        b_local_ctx = b_local_ctx.RenameFrom("_c", b_sub, pivot_lv);
+        if (num_storage_owners <= 1) {
+          PrimExpr different_iteration = Bool(false);
+          for (const ControlNode *control : iteration_nest) {
+            Var iteration = control->control->loop_var;
+            PrimExpr p = Substitute(iteration, a_sub);
+            PrimExpr c = Substitute(iteration, b_sub);
+            different_iteration = different_iteration || (p != c);
+          }
+          loop_ctx.AddConstr(different_iteration);
         }
-        loop_ctx.AddConstr(different_iteration);
+      } else {
+        seed_iteration_vars(loop);
+        Var iteration = loop->control->loop_var;
+        a_local_ctx = a_local_ctx.RenameFrom("_p", a_sub, iteration);
+        b_local_ctx = b_local_ctx.RenameFrom("_c", b_sub, iteration);
+        PrimExpr p = Substitute(iteration, a_sub);
+        PrimExpr c = Substitute(iteration, b_sub);
+        loop_ctx.AddConstr(c == p + IntImm(iteration.dtype(), offset));
       }
-    } else {
-      seed_iteration_vars(loop);
-      Var iteration = loop->control->loop_var;
-      a_local_ctx = a_local_ctx.RenameFrom("_p", a_sub, iteration);
-      b_local_ctx = b_local_ctx.RenameFrom("_c", b_sub, iteration);
-      PrimExpr p = Substitute(iteration, a_sub);
-      PrimExpr c = Substitute(iteration, b_sub);
-      loop_ctx.AddConstr(c == p + IntImm(iteration.dtype(), offset));
     }
   }
-  loop_ctx.Merge(a_local_ctx).Merge(b_local_ctx).Populate(ana);
+  DependencyPhaseAccum::RecordSize("a_local_ctx", a_local_ctx.constrs_.size());
+  DependencyPhaseAccum::RecordSize("b_local_ctx", b_local_ctx.constrs_.size());
+  {
+    DependencyPhaseAccum _t("RegionsMayConflict:merge_a");
+    loop_ctx = loop_ctx.Merge(a_local_ctx);
+  }
+  {
+    DependencyPhaseAccum _t("RegionsMayConflict:merge_b");
+    loop_ctx = loop_ctx.Merge(b_local_ctx);
+  }
+  DependencyPhaseAccum::RecordSize("merged_ctx", loop_ctx.constrs_.size());
+  {
+    DependencyPhaseAccum _t("RegionsMayConflict:populate_loop");
+    loop_ctx.Populate(ana);
+  }
 
-  FreshenMutableReads freshen_a(FreshenMutableReads::Mode::kSnapshot);
-  FreshenMutableReads freshen_b(FreshenMutableReads::Mode::kSnapshot);
-  size_t compared_dims = ndim;
-  const Buffer &buffer = a_region->buffer;
-  if (IsL0ABuffer(buffer) || IsL0BBuffer(buffer) || IsL0CBuffer(buffer)) {
-    bool same_pitch = false;
-    if (a_pitch.defined() && b_pitch.defined()) {
-      PrimExpr equal = freshen_a(Substitute(a_pitch.value(), a_sub)) ==
-                       freshen_b(Substitute(b_pitch.value(), b_sub));
-      same_pitch = ana.CanProve(equal) || ana.z3_prover.CanProve(equal);
-    }
-    // L0 matrix regions may overlap unless their pitches are provably equal.
-    if (!same_pitch)
-      compared_dims = ndim > 2 ? ndim - 2 : 0;
-  }
   PrimExpr any_dim_disjoint = Bool(false);
-  Int64Promoter promoter;
-  auto widen_index = [&](const PrimExpr &value) {
-    return cast(DataType::Int(64), promoter(value));
-  };
-  for (size_t i = 0; i < compared_dims; ++i) {
-    // Widen the arithmetic before forming endpoints. Casting a whole int32
-    // expression hides min/max tail bounds from the arithmetic simplifier.
-    PrimExpr a_min = widen_index(freshen_a(Substitute(a_rng[i]->min, a_sub)));
-    PrimExpr a_extent =
-        widen_index(freshen_a(Substitute(a_rng[i]->extent, a_sub)));
-    PrimExpr b_min = widen_index(freshen_b(Substitute(b_rng[i]->min, b_sub)));
-    PrimExpr b_extent =
-        widen_index(freshen_b(Substitute(b_rng[i]->extent, b_sub)));
-    // A half-open endpoint can exceed the int32 index range by one even
-    // for an ordinary single-element access.
-    PrimExpr a_end = a_min + a_extent;
-    PrimExpr b_end = b_min + b_extent;
-    any_dim_disjoint = any_dim_disjoint || (a_extent <= 0) || (b_extent <= 0) ||
-                       (a_end <= b_min) || (b_end <= a_min);
+  {
+    DependencyPhaseAccum _t("RegionsMayConflict:build_disjoint");
+    FreshenMutableReads freshen_a(FreshenMutableReads::Mode::kSnapshot);
+    FreshenMutableReads freshen_b(FreshenMutableReads::Mode::kSnapshot);
+    size_t compared_dims = ndim;
+    const Buffer &buffer = a_region->buffer;
+    if (IsL0ABuffer(buffer) || IsL0BBuffer(buffer) || IsL0CBuffer(buffer)) {
+      bool same_pitch = false;
+      if (a_pitch.defined() && b_pitch.defined()) {
+        PrimExpr equal = freshen_a(Substitute(a_pitch.value(), a_sub)) ==
+                         freshen_b(Substitute(b_pitch.value(), b_sub));
+        same_pitch = ana.CanProve(equal) || ana.z3_prover.CanProve(equal);
+      }
+      // L0 matrix regions may overlap unless their pitches are provably equal.
+      if (!same_pitch)
+        compared_dims = ndim > 2 ? ndim - 2 : 0;
+    }
+    Int64Promoter promoter;
+    auto widen_index = [&](const PrimExpr &value) {
+      return cast(DataType::Int(64), promoter(value));
+    };
+    for (size_t i = 0; i < compared_dims; ++i) {
+      // Widen the arithmetic before forming endpoints. Casting a whole int32
+      // expression hides min/max tail bounds from the arithmetic simplifier.
+      PrimExpr a_min = widen_index(freshen_a(Substitute(a_rng[i]->min, a_sub)));
+      PrimExpr a_extent =
+          widen_index(freshen_a(Substitute(a_rng[i]->extent, a_sub)));
+      PrimExpr b_min = widen_index(freshen_b(Substitute(b_rng[i]->min, b_sub)));
+      PrimExpr b_extent =
+          widen_index(freshen_b(Substitute(b_rng[i]->extent, b_sub)));
+      // A half-open endpoint can exceed the int32 index range by one even
+      // for an ordinary single-element access.
+      PrimExpr a_end = a_min + a_extent;
+      PrimExpr b_end = b_min + b_extent;
+      any_dim_disjoint = any_dim_disjoint || (a_extent <= 0) || (b_extent <= 0) ||
+                         (a_end <= b_min) || (b_end <= a_min);
+    }
   }
-  any_dim_disjoint = ana.Simplify(any_dim_disjoint);
+  {
+    DependencyPhaseAccum _t("RegionsMayConflict:simplify");
+    any_dim_disjoint = ana.Simplify(any_dim_disjoint);
+  }
   // Raw Z3 as a fallback catches the infeasible-context case that Analyzer's
   // constant-fold short-circuit misses.
-  return !(ana.CanProve(any_dim_disjoint) ||
-           ana.z3_prover.CanProve(any_dim_disjoint));
+  bool canprove_disjoint = false;
+  {
+    DependencyPhaseAccum _t("RegionsMayConflict:canprove");
+    canprove_disjoint = ana.CanProve(any_dim_disjoint);
+  }
+  bool z3_disjoint = false;
+  if (!canprove_disjoint) {
+    DependencyPhaseAccum _t("RegionsMayConflict:z3");
+    static int z3_dump_counter = 0;
+    static bool z3_smt_dumped = false;
+    if (!z3_smt_dumped) {
+      z3_smt_dumped = true;
+      auto smt = ana.z3_prover.GetSMTLIB2(Optional<PrimExpr>(any_dim_disjoint));
+      std::cerr << "[Z3_SMT_BEGIN]\n"
+                << smt.c_str() << "\n[Z3_SMT_END]" << std::endl;
+    }
+    z3_disjoint = ana.z3_prover.CanProve(any_dim_disjoint);
+    ++z3_dump_counter;
+    if (z3_dump_counter == 1 || z3_dump_counter % 200 == 0) {
+      auto stats = ana.z3_prover.GetStats();
+      std::cerr << "[Z3_STATS #" << z3_dump_counter << "]\n"
+                << stats.c_str() << std::endl;
+    }
+  }
+  return !(canprove_disjoint || z3_disjoint);
 }
 
 std::vector<DepInfo>
@@ -287,14 +390,17 @@ AnalyzeDependencies(std::vector<IRStructure *> nodes, ControlNode *loop,
     std::vector<RegionAccess> writes;
   };
   std::vector<NodeAccesses> accesses(n);
-  for (size_t i = 0; i < n; ++i) {
-    std::vector<TaskNode *> tasks;
-    CollectAllTaskNodes(nodes[i], tasks);
-    for (TaskNode *task : tasks) {
-      for (const BufferRegion &region : task->GetReadRegions())
-        accesses[i].reads.push_back({task, region});
-      for (const BufferRegion &region : task->GetWriteRegions())
-        accesses[i].writes.push_back({task, region});
+  {
+    DependencyPhaseAccum _t("AnalyzeDependencies:collect_accesses");
+    for (size_t i = 0; i < n; ++i) {
+      std::vector<TaskNode *> tasks;
+      CollectAllTaskNodes(nodes[i], tasks);
+      for (TaskNode *task : tasks) {
+        for (const BufferRegion &region : task->GetReadRegions())
+          accesses[i].reads.push_back({task, region});
+        for (const BufferRegion &region : task->GetWriteRegions())
+          accesses[i].writes.push_back({task, region});
+      }
     }
   }
 
@@ -458,11 +564,15 @@ AnalyzeDependencies(std::vector<IRStructure *> nodes, ControlNode *loop,
           }
         }
       };
-      consider(accesses[i].writes, accesses[j].reads);
-      consider(accesses[i].writes, accesses[j].writes);
-      consider(accesses[i].reads, accesses[j].writes);
+      {
+        DependencyPhaseAccum _t("AnalyzeDependencies:consider_calls");
+        consider(accesses[i].writes, accesses[j].reads);
+        consider(accesses[i].writes, accesses[j].writes);
+        consider(accesses[i].reads, accesses[j].writes);
+      }
 
       if (i == j && nodes[i]->IsControl()) {
+        DependencyPhaseAccum _t("AnalyzeDependencies:subtree_covered");
         CoveredDependencyMap covered = subtree_covered(nodes[i]);
         for (PendingDependency &dep : pending) {
           auto covered_it = covered.find(dep.storage);
@@ -492,6 +602,9 @@ AnalyzeDependencies(std::vector<IRStructure *> nodes, ControlNode *loop,
     cache.emplace(loop, deps);
   return deps;
 }
+
+void ResetDependencyPhaseTiming() { DependencyPhaseAccum::Reset(); }
+void DumpDependencyPhaseTiming() { DependencyPhaseAccum::Dump(); }
 
 } // namespace ascend
 } // namespace tl

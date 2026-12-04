@@ -26,7 +26,16 @@ import warnings
 import torch
 
 from . import epilogue as epilogue_ops
-from .config import GemmDesc, GemmType, Major, ceil_div, select_gemm_config, select_transform_sf_config, execution_config
+from .config import (
+    GemmDesc,
+    GemmType,
+    Major,
+    ceil_div,
+    compile_time_desc,
+    execution_config,
+    select_gemm_config,
+    select_transform_sf_config,
+)
 from .kernels import build_bf16_gemm, build_fp8_gemm
 from .kernels.common import MK_ALIGNMENT
 from .kernels.transform_sf import build_transform_sf
@@ -394,7 +403,8 @@ def _prepare_scales(desc, sfa, sfb, recipe, *, grouped_layout=None, disable_ue8m
 
 
 def _launch_gemm(desc, a, b, d, epilogue, *, scales=(), grouped_layout=None):
-    config = execution_config(desc, select_gemm_config(desc))
+    compile_desc = compile_time_desc(desc)
+    config = execution_config(compile_desc, select_gemm_config(compile_desc))
     build = build_fp8_gemm if scales else build_bf16_gemm
     options = {"operand_dtype": "float4_e2m1fn"} if desc.a_dtype == "float4_e2m1fn_x2" else {}
     kernel = build(
@@ -618,13 +628,15 @@ def fp8_einsum(expr, a, b, d, c=None, recipe=(1, 1, 32), epilogue=None) -> None:
 
 def _make_m_grouped_bf16_gemm_contiguous(layout: BindingLayout):
     trans_b = layout.trans_b
+    all_dynamic = layout == BindingLayout.NT
+    default_compiled_dims = "" if all_dynamic else "nk"
 
     def m_grouped_bf16_gemm_contiguous(
         a,
         b,
         d,
         grouped_layout,
-        compiled_dims="nk",
+        compiled_dims=default_compiled_dims,
         use_psum_layout=True,
         ensure_zero_padding=True,
         expected_m_for_psum_layout=None,
@@ -635,6 +647,8 @@ def _make_m_grouped_bf16_gemm_contiguous(layout: BindingLayout):
             raise ValueError("M-grouped BF16 GEMM requires use_psum_layout=True")
         if a.dtype is not torch.bfloat16 or b.dtype is not torch.bfloat16:
             raise TypeError("a and b must be bfloat16")
+        if all_dynamic:
+            compiled_dims = ""
         d, resolved = epilogue_ops.resolve(d, epilogue=epilogue)
         logical_b = b.transpose(1, 2) if trans_b else b
         desc = _get_gemm_desc(

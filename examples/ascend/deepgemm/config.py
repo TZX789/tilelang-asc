@@ -91,6 +91,30 @@ def select_gemm_config(d: GemmDesc) -> GemmConfig:
     return _select_gemm_config(d, GemmConfig)
 
 
+def compile_time_desc(d: GemmDesc) -> GemmDesc:
+    """Strip runtime-only problem sizes when M, N, and K are all dynamic at compile time."""
+    if (
+        d.gemm_type == GemmType.MGroupedContiguousWithPsumLayout
+        and d.a_dtype == "bfloat16"
+        and d.b_dtype == "bfloat16"
+        and not any(dim in d.compiled_dims for dim in ("m", "n", "k"))
+    ):
+        return replace(
+            d,
+            m=4096,
+            n=4096,
+            k=4096,
+            num_groups=8,
+            expected_m=512,
+            expected_k=4096,
+            outer_stride_a=0,
+            outer_stride_b=0,
+            outer_stride_d=0,
+            output_alignment=0,
+        )
+    return d
+
+
 def execution_config(d: GemmDesc, config: GemmConfig) -> GemmConfig:
     """Adapt the selected configuration to the supported kernel features."""
     if (d.a_dtype, d.b_dtype) == ("float8_e4m3fn", "float4_e2m1fn_x2"):

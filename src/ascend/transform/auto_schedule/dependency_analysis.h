@@ -130,6 +130,12 @@ bool RegionsMayConflict(const ConstrSet &a_ctx, const BufferRegion &a_region,
                         Optional<PrimExpr> a_pitch = std::nullopt,
                         Optional<PrimExpr> b_pitch = std::nullopt);
 
+// Debug instrumentation for dependency-analysis phase timing. Reset clears the
+// per-phase accumulators; Dump prints them. Callers drive these around a full
+// synchronization phase so sub-scope AnalyzeDependencies calls are all covered.
+void ResetDependencyPhaseTiming();
+void DumpDependencyPhaseTiming();
+
 } // namespace ascend
 } // namespace tl
 } // namespace tvm

@@ -24,9 +24,13 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <iostream>
 #include <limits>
+#include <string>
+#include <unordered_map>
 #include <map>
 #include <memory>
 #include <optional>
@@ -75,6 +79,47 @@ using namespace ascend;
 using ffi::GetRef;
 
 namespace {
+
+// ============================================================================
+// InsertSync phase timing (debug instrumentation)
+// ============================================================================
+struct InsertSyncPhaseTimer {
+  const char *name;
+  std::chrono::steady_clock::time_point start;
+  explicit InsertSyncPhaseTimer(const char *n)
+      : name(n), start(std::chrono::steady_clock::now()) {}
+  ~InsertSyncPhaseTimer() {
+    double ms = std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - start)
+                    .count();
+    std::cerr << "[INSERT_SYNC_PHASE] " << name << ": " << ms << " ms"
+              << std::endl;
+  }
+};
+
+// Aggregate timing across recursive calls (e.g. AnalyzeNodeList's inner
+// helpers). Accumulates per-name totals; dumped by DumpAccumulated().
+struct InsertSyncAccum {
+  static std::unordered_map<std::string, double> &Totals() {
+    static std::unordered_map<std::string, double> totals;
+    return totals;
+  }
+  const char *name;
+  std::chrono::steady_clock::time_point start;
+  explicit InsertSyncAccum(const char *n)
+      : name(n), start(std::chrono::steady_clock::now()) {}
+  ~InsertSyncAccum() {
+    double ms = std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - start)
+                    .count();
+    Totals()[name] += ms;
+  }
+  static void Dump() {
+    for (const auto &kv : Totals())
+      std::cerr << "[INSERT_SYNC_ACCUM] " << kv.first << ": " << kv.second
+                << " ms" << std::endl;
+  }
+};
 
 // ============================================================================
 // Synchronization site/edge model, collection, and lookup
@@ -906,14 +951,30 @@ public:
     for (const std::shared_ptr<IRStructure> &child : root)
       nodes.push_back(child.get());
 
-    site_registry_.Collect(nodes);
-    CollectGenerationChannels(root);
+    {
+      InsertSyncPhaseTimer _t("Analyze.SiteCollect");
+      site_registry_.Collect(nodes);
+    }
+    {
+      InsertSyncPhaseTimer _t("Analyze.CollectGenerationChannels");
+      CollectGenerationChannels(root);
+    }
     scope_closures_.clear();
     lifetime_orders_.clear();
-    SyncAnalysisResult root_result = AnalyzeNodeList(nodes, /*loop=*/nullptr);
+    SyncAnalysisResult root_result;
+    {
+      InsertSyncPhaseTimer _t("Analyze.AnalyzeNodeList");
+      root_result = AnalyzeNodeList(nodes, /*loop=*/nullptr);
+    }
     scope_closures_.insert_or_assign(nullptr, std::move(root_result.closure));
-    RecordGenerationChannelReuse(root);
-    BuildGenerationActions();
+    {
+      InsertSyncPhaseTimer _t("Analyze.RecordGenerationChannelReuse");
+      RecordGenerationChannelReuse(root);
+    }
+    {
+      InsertSyncPhaseTimer _t("Analyze.BuildGenerationActions");
+      BuildGenerationActions();
+    }
 
     // The contract's presence still enables sequential allocation downstream.
     // Synchronization and flag reuse above remain necessary in this mode.
@@ -922,11 +983,14 @@ public:
       return;
     }
 
-    BufferAliasAnalyzer buffer_alias_analyzer(*this, storage_groups_);
-    buffer_alias_analyzer.Collect(root);
-    buffer_alias_analyzer.Analyze(root);
-    buffer_alias_analyzer.Validate();
-    buffer_aliases_ = buffer_alias_analyzer.GetAliases();
+    {
+      InsertSyncPhaseTimer _t("Analyze.BufferAliasAnalyzer");
+      BufferAliasAnalyzer buffer_alias_analyzer(*this, storage_groups_);
+      buffer_alias_analyzer.Collect(root);
+      buffer_alias_analyzer.Analyze(root);
+      buffer_alias_analyzer.Validate();
+      buffer_aliases_ = buffer_alias_analyzer.GetAliases();
+    }
   }
 
   void ValidateSyncPoints() const {
@@ -1346,10 +1410,15 @@ private:
   std::vector<SyncPoint>
   CollectSyncPoints(const std::vector<IRStructure *> &nodes,
                     ControlNode *loop) {
-    std::vector<DepInfo> deps =
-        AnalyzeDependencies(nodes, loop, manual_, multi_buffer_owners_,
-                            &dependency_cache_, root_conflicts_);
+    InsertSyncAccum _acc("CollectSyncPoints");
+    std::vector<DepInfo> deps;
+    {
+      InsertSyncAccum _t("CollectSyncPoints:AnalyzeDependencies");
+      deps = AnalyzeDependencies(nodes, loop, manual_, multi_buffer_owners_,
+                                 &dependency_cache_, root_conflicts_);
+    }
     if (loop != nullptr) {
+      InsertSyncAccum _t("CollectSyncPoints:directed_deps");
       std::vector<DepInfo> directed_deps;
       directed_deps.reserve(deps.size() * 2);
       for (DepInfo &dep : deps) {
@@ -1466,6 +1535,7 @@ private:
       ICHECK_EQ(counter_info != nullptr, counter_owner != nullptr);
       std::optional<int> dependency_domain_id;
       if (dep.storage.has_value()) {
+        InsertSyncAccum _t("CollectSyncPoints:DomainForStorage");
         dependency_domain_id =
             domains_.DomainForStorage(dep.storage.value(), loop);
       }
@@ -1483,10 +1553,14 @@ private:
         if (write_clock &&
             GenerationCoversRead(dep.storage.value(), producer, consumer))
           continue;
-        int pair_domain_id =
-            dependency_domain_id.has_value()
-                ? dependency_domain_id.value()
-                : FindSharedDependencyDomain(producer, consumer, loop);
+        int pair_domain_id;
+        {
+          InsertSyncAccum _t("CollectSyncPoints:FindSharedDependencyDomain");
+          pair_domain_id =
+              dependency_domain_id.has_value()
+                  ? dependency_domain_id.value()
+                  : FindSharedDependencyDomain(producer, consumer, loop);
+        }
         std::string producer_pipe =
             GetResourcePipeName(producer->GetPipeMask());
         std::string consumer_pipe =
@@ -1499,17 +1573,28 @@ private:
           for (CoreMask consumer_core : expand_cores(consumer->GetCoreMask())) {
             if (producer_core == consumer_core && fix_unit_flag)
               continue;
-            if (info != nullptr && info->UsesCounter() && !within_owner &&
-                IsCounterDependencyCovered(*info, producer, producer_core,
-                                           consumer, consumer_core, loop)) {
-              continue;
+            if (info != nullptr && info->UsesCounter() && !within_owner) {
+              bool covered;
+              {
+                InsertSyncAccum _t("CollectSyncPoints:IsCounterDependencyCovered");
+                covered = IsCounterDependencyCovered(*info, producer,
+                                                     producer_core, consumer,
+                                                     consumer_core, loop);
+              }
+              if (covered)
+                continue;
             }
-            size_t producer_site = site_registry_.FindSiteId(
-                SyncInsertionSiteKey{dep.prod_node, producer, false,
-                                     producer_core, pair_domain_id});
-            size_t consumer_site = site_registry_.FindSiteId(
-                SyncInsertionSiteKey{dep.cons_node, consumer, true,
-                                     consumer_core, pair_domain_id});
+            size_t producer_site;
+            size_t consumer_site;
+            {
+              InsertSyncAccum _t("CollectSyncPoints:FindSiteId");
+              producer_site = site_registry_.FindSiteId(
+                  SyncInsertionSiteKey{dep.prod_node, producer, false,
+                                       producer_core, pair_domain_id});
+              consumer_site = site_registry_.FindSiteId(
+                  SyncInsertionSiteKey{dep.cons_node, consumer, true,
+                                       consumer_core, pair_domain_id});
+            }
             DepEdge edge(producer_site, consumer_site, distance, true);
             if (counter_info != nullptr) {
               PrimExpr iteration = BufferLoad(counter_info->counter,
@@ -1579,6 +1664,7 @@ private:
 
   void RecordLifetimeOrder(const std::vector<size_t> &task_sites,
                            ControlNode *scope, const DepClosure &closure) {
+    InsertSyncAccum _acc("RecordLifetimeOrder");
     if (disable_buffer_reuse_)
       return;
     IterationOrder order(site_registry_.Size());
@@ -1615,6 +1701,7 @@ private:
   void AddSamePipeEdges(DepClosure &closure,
                         const std::vector<size_t> &task_sites, int max_distance,
                         ControlNode *projection_scope) const {
+    InsertSyncAccum _acc("AddSamePipeEdges");
     const SyncInsertionSiteList &sites = site_registry_.Sites();
     using PipeDomainKey = std::tuple<CoreMask, std::string, int>;
     std::map<PipeDomainKey, std::vector<size_t>> by_pipe;
@@ -1684,6 +1771,7 @@ private:
   void OptimizeSyncPoints(std::vector<SyncPoint> &sync_points,
                           DepClosure &closure, int max_distance,
                           ControlNode *projection_scope) const {
+    InsertSyncAccum _acc("OptimizeSyncPoints");
     std::stable_sort(sync_points.begin(), sync_points.end());
     std::vector<SyncPoint> emit;
     for (SyncPoint &sync_point : sync_points) {
@@ -1869,6 +1957,7 @@ private:
                            const std::vector<VisibleSyncPoint> &rhs_points,
                            const DepClosure &closure, bool allow_cross_iter,
                            bool allow_mixed_iter) {
+    InsertSyncAccum _acc("RecordReusablePairs");
     for (const VisibleSyncPoint &lhs_visible : lhs_points) {
       for (const VisibleSyncPoint &rhs_visible : rhs_points) {
         size_t lhs = lhs_visible.sync_point_id;
@@ -2306,6 +2395,7 @@ private:
                                     const std::vector<IRStructure *> &nodes,
                                     int max_distance,
                                     ControlNode *scope) const {
+    InsertSyncAccum _acc("AddGenerationCompletionEdges");
     if (protocols_.empty())
       return;
     int domain = domains_.UnconditionalLexicalDomain(scope);
@@ -3282,26 +3372,48 @@ SBlock InsertKernelSync(const Stmt &kernel_body, ScheduledTIR scheduled_tir) {
   } else {
     cores = {vector_mask, kCoreCube};
   }
-  EpochDomainRegistry domains(root, multi_buffer_plan);
+  EpochDomainRegistry domains = [&]() {
+    InsertSyncPhaseTimer _t("EpochDomainRegistry(construct)");
+    return EpochDomainRegistry(root, multi_buffer_plan);
+  }();
   SyncAnalyzer analyzer(multi_buffer_plan, domains, std::move(cores),
                         scheduled_tir.metadata.manual_buffer_versions,
                         std::move(scheduled_tir.metadata.root_conflict_hints),
                         groups);
   scheduled_tir.metadata.root_conflict_hints = {};
-  analyzer.Analyze(root);
-  analyzer.ValidateSyncPoints();
+  InsertSyncAccum::Totals().clear();
+  ResetDependencyPhaseTiming();
+  {
+    InsertSyncPhaseTimer _t("SyncAnalyzer::Analyze(total)");
+    analyzer.Analyze(root);
+  }
+  DumpDependencyPhaseTiming();
+  InsertSyncAccum::Dump();
+  {
+    InsertSyncPhaseTimer _t("SyncAnalyzer::ValidateSyncPoints");
+    analyzer.ValidateSyncPoints();
+  }
   scheduled_tir.metadata.buffer_aliases = analyzer.BufferAliases();
   scheduled_tir.metadata.has_buffer_aliases = true;
 
-  CrossCoreFlagReservation cross_core_flag_reservation =
-      CollectExplicitCrossCoreFlags(kernel_body);
+  CrossCoreFlagReservation cross_core_flag_reservation;
+  {
+    InsertSyncPhaseTimer _t("CollectExplicitCrossCoreFlags");
+    cross_core_flag_reservation = CollectExplicitCrossCoreFlags(kernel_body);
+  }
   FlagAllocator flag_allocator(analyzer.SiteRegistry(), analyzer.SyncPoints(),
                                analyzer.ReusablePairs(),
                                cross_core_flag_reservation);
-  flag_allocator.Plan();
-  SyncMaterializer(analyzer.SiteRegistry(), analyzer.SyncPoints(),
-                   flag_allocator.Allocations(), analyzer.Actions())
-      .Run(&scheduled_tir);
+  {
+    InsertSyncPhaseTimer _t("FlagAllocator::Plan");
+    flag_allocator.Plan();
+  }
+  {
+    InsertSyncPhaseTimer _t("SyncMaterializer::Run");
+    SyncMaterializer(analyzer.SiteRegistry(), analyzer.SyncPoints(),
+                     flag_allocator.Allocations(), analyzer.Actions())
+        .Run(&scheduled_tir);
+  }
 
   return EncodeScheduledTIR(std::move(scheduled_tir));
 }
