@@ -1,0 +1,135 @@
+======================================================================================================================================= FAILURES ========================================================================================================================================
+___________________________________________________________________________________________________________________________ test_m_grouped_fp8_nt_perf_msprof ___________________________________________________________________________________________________________________________
+
+    @requires_ascend
+    def test_m_grouped_fp8_nt_perf_msprof():
+        """Benchmark m_grouped_fp8_gemm_nt_contiguous across T values using msprof."""
+        if os.environ.get("TILELANG_DEFAULT_TARGET") == "pto":
+            if pytest is not None:
+                pytest.skip("PTO L0C->UB MTE does not support quant_pre != 0 yet")
+            raise unittest.SkipTest("PTO L0C->UB MTE does not support quant_pre != 0 yet")
+    
+        device = torch.device("npu", torch.npu.current_device())
+        num_cores = int(torch.npu.get_device_properties(device.index).cube_core_num)
+        clock_mhz = _aic_clock_mhz()
+        peak_fp8_tflops = _peak_fp8_tflops(num_cores, clock_mhz)
+        num_samples = int(os.environ.get("DEEPGEMM_PERF_SAMPLES", "3"))
+        sf_k_pairs = _ceil_div(K, 64)
+    
+        # Pre-packed MN-major int16 unit scales (0x7F7F = two UE8M0 exponents of 127)
+        # bypass transform_sf so msprof isolates the FP8 GEMM kernel latency.
+        b_data = (
+            torch.randint(-2, 3, (NUM_GROUPS, N, K), device=device, dtype=torch.float32)
+            .to(torch.float8_e4m3fn)
+        )
+        sfb = torch.full((NUM_GROUPS, sf_k_pairs, N), 0x7F7F, dtype=torch.int16, device=device).transpose(-2, -1)
+    
+        rows = []
+        for t in T_VALUES:
+            logical_m, physical_m, group_ends = _group_geometry(t)
+            logical_flops = 2.0 * logical_m * N * K
+    
+            a_data = torch.zeros((physical_m, K), device=device, dtype=torch.float8_e4m3fn)
+            start = 0
+            for end in group_ends:
+                if end > start:
+                    a_data[start:end] = (
+                        torch.randint(-2, 3, (end - start, K), device=device, dtype=torch.float32)
+                        .to(torch.float8_e4m3fn)
+                    )
+                start = _align_up(end, MK_ALIGNMENT)
+    
+            sfa = torch.full((sf_k_pairs, physical_m), 0x7F7F, dtype=torch.int16, device=device).T
+            d = torch.empty((physical_m, N), device=device, dtype=torch.bfloat16)
+            grouped_layout = torch.tensor(group_ends, device=device, dtype=torch.int32)
+    
+            def run():
+                api.m_grouped_fp8_gemm_nt_contiguous(
+                    (a_data, sfa),
+                    (b_data, sfb),
+                    d,
+                    grouped_layout,
+                    use_psum_layout=True,
+                    expected_m_for_psum_layout=max(1, logical_m // NUM_GROUPS),
+                )
+    
+            # Warm / compile and spot-check numerical correctness before timing.
+            run()
+            torch.npu.synchronize(device)
+>           _spot_check_correctness(a_data, b_data, d, group_ends)
+
+examples/ascend/deepgemm/test_m_grouped_fp8_perf.py:216: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+a_data = tensor([[-0.1172, -0.8750,  1.2500,  ..., -1.7500,  0.5000,  2.7500],
+        [-0.9375,  2.7500, -0.5625,  ...,  0.625...       [ 1.7500,  1.1250,  2.0000,  ..., -1.5000,  2.5000, -1.6250]],
+       device='npu:0', dtype=torch.float8_e4m3fn)
+b_data = tensor([[[-0.4375,  2.2500,  1.3750,  ...,  1.6250,  0.2031, -0.3750],
+         [ 3.0000, -0.9375,  0.7500,  ...,  1.8...      [ 3.0000, -1.1250, -0.5625,  ..., -1.2500,  0.1719, -0.8750]]],
+       device='npu:0', dtype=torch.float8_e4m3fn)
+d = tensor([[374., 282., 290.,  ..., 298., 288., 396.],
+        [241., 290., 272.,  ..., 264., 157., 296.],
+        [336.,...., 316., 264., 282.],
+        [268., 215., 246.,  ..., 233., 266., 262.]], device='npu:0',
+       dtype=torch.bfloat16), group_ends = [512]
+
+    def _spot_check_correctness(
+        a_data: torch.Tensor,
+        b_data: torch.Tensor,
+        d: torch.Tensor,
+        group_ends: list[int],
+    ) -> None:
+        """Spot-check first and last groups on CPU against exact FP8-with-unit-scale reference."""
+        check_groups = sorted({0, len(group_ends) - 1})
+        starts: list[int] = []
+        start = 0
+        for end in group_ends:
+            starts.append(start)
+            start = _align_up(end, MK_ALIGNMENT)
+    
+        for g in check_groups:
+            g_start, g_end = starts[g], group_ends[g]
+            g_aligned_end = _align_up(g_end, MK_ALIGNMENT)
+            if g_aligned_end == g_start:
+                continue
+            # Check up to 256 rows per spot-checked group so validation stays fast at large T.
+            check_end = min(g_aligned_end, g_start + MK_ALIGNMENT)
+            a_slice = a_data[g_start:check_end].float().cpu()
+            b_slice = b_data[g].float().cpu()
+            expected = (a_slice @ b_slice.T).bfloat16()
+>           torch.testing.assert_close(d[g_start:check_end].cpu(), expected, rtol=0, atol=0)
+E           AssertionError: Tensor-likes are not equal!
+E           
+E           Mismatched elements: 2 / 1048576 (0.0%)
+E           Greatest absolute difference: 2.0 at index (193, 1047)
+E           Greatest relative difference: 0.006805419921875 at index (193, 1047)
+
+examples/ascend/deepgemm/test_m_grouped_fp8_perf.py:140: AssertionError
+----------------------------------------------------------------------------------------------------------------------------------- Captured log call -----------------------------------------------------------------------------------------------------------------------------------
+INFO     tilelang.jit.kernel:kernel.py:142 TileLang begins to compile kernel `kernel` with `out_idx=None`
+INFO     tilelang.jit.kernel:kernel.py:150 TileLang completes to compile kernel `kernel`
+INFO     tilelang.jit.kernel:kernel.py:142 TileLang begins to compile kernel `kernel` with `out_idx=None`
+INFO     tilelang.jit.kernel:kernel.py:150 TileLang completes to compile kernel `kernel`
+=================================================================================================================================== warnings summary ====================================================================================================================================
+3rdparty/tvm/python/tvm/testing/utils.py:630
+  /home/x00933219/tilelang-asc/3rdparty/tvm/python/tvm/testing/utils.py:630: PytestUnknownMarkWarning: Unknown pytest.mark.ascend - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    yield getattr(pytest.mark, self.name)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+================================================================================================================================= fixture duration top ==================================================================================================================================
+total          name                                                                          num med            max           
+       0:00:00 grand total                                                                     0        0:00:00        0:00:00
+================================================================================================================================ test call duration top =================================================================================================================================
+total          name                                                                          num med            max           
+0:00:25.913499 ascend/deepgemm/test_m_grouped_fp8_perf.py::test_m_grouped_fp8_nt_perf_msprof   1 0:00:25.913499 0:00:25.913499
+0:00:25.913559 grand total                                                                     2 0:00:12.956780 0:00:25.913499
+================================================================================================================================ test setup duration top ================================================================================================================================
+total          name                                                                          num med            max           
+0:00:00.000158 grand total                                                                     2 0:00:00.000079 0:00:00.000134
+============================================================================================================================== test teardown duration top ===============================================================================================================================
+total          name                                                                          num med            max           
+0:00:00.000094 grand total                                                                     2 0:00:00.000047 0:00:00.000071
+================================================================================================================================ short test summary info ================================================================================================================================
+FAILED examples/ascend/deepgemm/test_m_grouped_fp8_perf.py::test_m_grouped_fp8_nt_perf_msprof - AssertionError: Tensor-likes are not equal!
+======================================================================================================================== 1 failed, 1 passed, 1 warning in 26.21s ========================================================================================================================
+root@44c49407f708:/home/x00933219/tilelang-asc# 
