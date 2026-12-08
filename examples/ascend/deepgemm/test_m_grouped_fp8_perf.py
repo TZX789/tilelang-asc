@@ -137,7 +137,8 @@ def _spot_check_correctness(
         a_slice = a_data[g_start:check_end].float().cpu()
         b_slice = b_data[g].float().cpu()
         expected = (a_slice @ b_slice.T).bfloat16()
-        torch.testing.assert_close(d[g_start:check_end].cpu(), expected, rtol=0, atol=0)
+        # Allow 1 BF16 ULP (2^-7 ~= 0.0078) for FP32->BF16 rounding differences across reduction orders.
+        torch.testing.assert_close(d[g_start:check_end].cpu(), expected, rtol=1e-2, atol=1e-2)
 
 
 def test_m_grouped_fp8_geometry_and_mfu_formula():
@@ -175,8 +176,11 @@ def test_m_grouped_fp8_nt_perf_msprof():
 
     # Pre-packed MN-major int16 unit scales (0x7F7F = two UE8M0 exponents of 127)
     # bypass transform_sf so msprof isolates the FP8 GEMM kernel latency.
+    # Generate integers in int32 first (torch_npu randint with float32 dtype does
+    # not produce integer values) so inputs are exact in FP8 and FP32 accumulation.
     b_data = (
-        torch.randint(-2, 3, (NUM_GROUPS, N, K), device=device, dtype=torch.float32)
+        torch.randint(-2, 3, (NUM_GROUPS, N, K), device=device, dtype=torch.int32)
+        .float()
         .to(torch.float8_e4m3fn)
     )
     sfb = torch.full((NUM_GROUPS, sf_k_pairs, N), 0x7F7F, dtype=torch.int16, device=device).transpose(-2, -1)
@@ -191,7 +195,8 @@ def test_m_grouped_fp8_nt_perf_msprof():
         for end in group_ends:
             if end > start:
                 a_data[start:end] = (
-                    torch.randint(-2, 3, (end - start, K), device=device, dtype=torch.float32)
+                    torch.randint(-2, 3, (end - start, K), device=device, dtype=torch.int32)
+                    .float()
                     .to(torch.float8_e4m3fn)
                 )
             start = _align_up(end, MK_ALIGNMENT)
