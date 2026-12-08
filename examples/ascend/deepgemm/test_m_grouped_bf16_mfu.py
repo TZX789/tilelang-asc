@@ -11,10 +11,14 @@ from pathlib import Path
 
 import torch
 
-# Allow running directly via `python examples/ascend/deepgemm/test_m_grouped_bf16_mfu.py`.
+# Allow importing `examples.ascend.deepgemm` when run directly without shadowing
+# an installed `tilelang` package in site-packages if `<repo>/build` is absent.
 REPO_ROOT = Path(__file__).resolve().parents[3]
 if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+    if (REPO_ROOT / "build" / "lib").exists() and (REPO_ROOT / "build" / "tvm").exists():
+        sys.path.insert(0, str(REPO_ROOT))
+    else:
+        sys.path.append(str(REPO_ROOT))
 
 from tilelang.profiler import do_bench
 
