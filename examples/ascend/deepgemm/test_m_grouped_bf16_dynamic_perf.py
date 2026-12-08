@@ -111,6 +111,40 @@ class PerfCase:
     def logical_flops(self) -> float:
         return 2.0 * self.logical_m * self.n * self.k
 
+    @property
+    def physical_m(self) -> int:
+        total = 0
+        start = 0
+        for end in self.group_ends:
+            aligned_end = ((end + 255) // 256) * 256
+            total += max(0, aligned_end - start)
+            start = aligned_end
+        return total
+
+    @property
+    def physical_flops(self) -> float:
+        return 2.0 * self.physical_m * self.n * self.k
+
+
+# Hardware BF16 peak throughput constants matching _heuristics.pyx (get_hw_desc).
+BF16_FLOPS_PER_CYCLE = 8192
+DEFAULT_AIC_CLOCK_MHZ = 1650.0
+
+
+def _aic_clock_mhz() -> float:
+    return float(os.environ.get("DEEPGEMM_AIC_CLOCK_MHZ", str(DEFAULT_AIC_CLOCK_MHZ)))
+
+
+def _peak_bf16_tflops(num_cores: int, clock_mhz: float | None = None) -> float:
+    clk = _aic_clock_mhz() if clock_mhz is None else clock_mhz
+    return num_cores * BF16_FLOPS_PER_CYCLE * clk * 1e6 / 1e12
+
+
+def _compute_mfu(logical_flops: float, latency_us: float, peak_tflops: float) -> float:
+    """Return Model FLOPs Utilization (achieved logical TFLOPS / hardware peak BF16 TFLOPS)."""
+    achieved_tflops = logical_flops / (latency_us * 1e-6) / 1e12
+    return achieved_tflops / peak_tflops
+
 
 PERF_CASES: tuple[PerfCase, ...] = (
     # Narrow-N case: static-(N, K) shrinks block_n=64, widens block_k=256, and sets l2_ctrl_a=NOTALLOC_KEEP.
@@ -293,6 +327,8 @@ def test_compare_npu_kernel_perf():
 
     device = torch.device("npu", torch.npu.current_device())
     num_cores = int(torch.npu.get_device_properties(device.index).cube_core_num)
+    clock_mhz = _aic_clock_mhz()
+    peak_bf16_tflops = _peak_bf16_tflops(num_cores, clock_mhz)
     num_samples = int(os.environ.get("DEEPGEMM_PERF_SAMPLES", "3"))
 
     # 1. Measure cold multi-shape JIT compilation + first launch wall time.
@@ -371,7 +407,11 @@ def test_compare_npu_kernel_perf():
         slowdown_pct = (1.0 / ratio - 1.0) * 100.0
         rows.append((case, ref_us, m_samples_us, cand_us, d_samples_us, ratio, slowdown_pct, prof_m, prof_d))
 
-    print(f"\n=== NPU Performance Comparison on {device} (cube_cores={num_cores}, samples={num_samples}) ===")
+    print(
+        f"\n=== NPU Performance Comparison on {device} "
+        f"(cube_cores={num_cores}, aic_clock={clock_mhz:.0f}MHz, "
+        f"peak_bf16={peak_bf16_tflops:.2f} TFLOPS, samples={num_samples}) ==="
+    )
     print(
         f"Cold JIT compile + 1st launch across {len(PERF_CASES)} shapes: "
         f"M-only dynamic = {m_only_cold_s:.3f}s ({m_only_cache_count} kernels) | "
@@ -381,24 +421,31 @@ def test_compare_npu_kernel_perf():
         f"{'Case':<12} {'Shape (M,N,K,G)':<22} "
         f"{'M-only (us)':>12} {'All-Dyn (us)':>13} {'Gap (us)':>10} "
         f"{'Ratio r':>9} {'Slowdown':>10} "
-        f"{'M-only TFLOPS':>14} {'All-Dyn TFLOPS':>15} "
+        f"{'TFLOPS (M/D)':>15} {'MFU% (M/D)':>14} "
         f"{'MAD% (M/D)':>14} {'Scalar% (M/D)':>15}"
     )
     for case, ref_us, m_s, cand_us, d_s, ratio, slowdown_pct, prof_m, prof_d in rows:
         m_tflops = case.logical_flops / (ref_us * 1e-6) / 1e12
         d_tflops = case.logical_flops / (cand_us * 1e-6) / 1e12
+        m_mfu_pct = _compute_mfu(case.logical_flops, ref_us, peak_bf16_tflops) * 100.0
+        d_mfu_pct = _compute_mfu(case.logical_flops, cand_us, peak_bf16_tflops) * 100.0
+        assert m_mfu_pct > 0 and d_mfu_pct > 0
+        tflops_str = f"{m_tflops:.1f}/{d_tflops:.1f}"
+        mfu_str = f"{m_mfu_pct:.1f}/{d_mfu_pct:.1f}"
         mad_str = f"{prof_m.aic_mad * 100:.1f}/{prof_d.aic_mad * 100:.1f}"
         scalar_str = f"{prof_m.aic_scalar * 100:.1f}/{prof_d.aic_scalar * 100:.1f}"
         shape_str = f"({case.total_m},{case.n},{case.k},{case.num_groups})"
+        pad_eff_pct = case.logical_m / case.physical_m * 100.0
         print(
             f"{case.name:<12} {shape_str:<22} "
             f"{ref_us:>12.2f} {cand_us:>13.2f} {cand_us - ref_us:>+10.2f} "
             f"{ratio:>9.4f} {slowdown_pct:>+9.2f}% "
-            f"{m_tflops:>14.1f} {d_tflops:>15.1f} "
+            f"{tflops_str:>15} {mfu_str:>14} "
             f"{mad_str:>14} {scalar_str:>15}"
         )
         print(
-            f"             raw samples (us): M-only={[round(x, 2) for x in m_s]} "
+            f"             pad_eff={pad_eff_pct:.1f}% (logical_m={case.logical_m}/{case.physical_m}) | "
+            f"raw samples (us): M-only={[round(x, 2) for x in m_s]} "
             f"[min={min(m_s):.2f}, max={max(m_s):.2f}] | "
             f"All-Dyn={[round(x, 2) for x in d_s]} [min={min(d_s):.2f}, max={max(d_s):.2f}]"
         )
