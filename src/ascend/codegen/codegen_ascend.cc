@@ -2427,6 +2427,19 @@ void CodeGenTileLangAscend::VisitExpr_(const CallNode *op, std::ostream &os) {
                  << ");\n";
   }
 
+  // --- SimdVF dual-source interleaved store: (addr, src0, src1) ---
+  else if (op->op.same_as(tl::simd_vst2())) {
+    ICHECK_EQ(op->args.size(), 3);
+    DataType dtype = op->args[1].dtype().element_of();
+    std::string src0 = this->PrintExpr(op->args[1]);
+    std::string src1 = this->PrintExpr(op->args[2]);
+    std::string addr = this->PrintExpr(op->args[0]);
+    this->PrintIndent();
+    this->stream << "simd_inst::vst_x2(" << src0 << ", " << src1
+                 << ", (__ubuf__ " << CCEUBufType(dtype) << "*)" << addr
+                 << ");\n";
+  }
+
   // --- SimdVF scatter-store blocks: (src, base, stride, mask [, post]) ---
   else if (op->op.same_as(tl::simd_vsstb())) {
     ICHECK(op->args.size() == 4 || op->args.size() == 5);
@@ -3764,6 +3777,18 @@ void CodeGenTileLangAscend::PrintCallExtern(Type ret_type,
                                             bool skip_first_arg,
                                             std::ostream &os) {
   DataType ret_dtype = GetRuntimeDataType(ret_type);
+  // LowerIntrin names float32 sqrt "sqrtf" in every execution domain.
+  // Select the scalar-core implementation using the existing VF context.
+  if (IsOutsideVF() && ret_dtype == DataType::Float(32) &&
+      global_symbol == "sqrtf") {
+    global_symbol = "AscendC::Std::sqrt";
+    if (!has_ascend_std_math_included_) {
+      // The Std headers use AscendC annotations from kernel_operator.h.
+      decl_stream << "#include <kernel_operator.h>\n";
+      decl_stream << "#include <utils/std/cmath.h>\n";
+      has_ascend_std_math_included_ = true;
+    }
+  }
   if (ret_dtype.is_fixed_length_vector()) {
     ValidateGenericVectorType("external call", ret_dtype);
     // Scalarize: for each lane, extract scalar args, call the scalar
