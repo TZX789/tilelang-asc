@@ -1,25 +1,3 @@
-root@44c49407f708:/home/x00933219/tilelang-tzx/tilelang-asc# python examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py -k test_bf16_4096x4096x128_mfu
-grep: write error: Broken pipe
-Loading tilelang libs from dev root: /home/x00933219/tilelang-tzx/tilelang-asc/build
-======================================================================================================================== test session starts =========================================================================================================================
-platform linux -- Python 3.12.14, pytest-9.1.1, pluggy-1.6.0
-rootdir: /home/x00933219/tilelang-tzx/tilelang-asc/examples
-configfile: pytest.ini
-plugins: durations-1.9.0, xdist-3.8.0, timeout-2.5.0, platformdirs-4.12.4, anyio-4.15.1
-collected 3 items                                                                                                                                                                                                                                                    
-
-examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py .F
-Running simulator command:
-  msprof op simulator --soc-version=Ascend950PR_9579 --launch-count=1 --aic-metrics=PipeUtilization,ResourceConflictRatio --dump=on --output=/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128 /usr/local/python3.12.14/bin/python /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py --worker --warmup 0 --repeat 1 --no-flush-l2
-
-=== msprof op simulator output summary (/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128) ===
-  Output root       : /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128
-  OPPROF dir(s)     : ['/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD']
-  Trace JSON        : ['/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core0.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core1.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core10.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core11.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core12.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core13.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core16.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core17.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core18.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core19.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core2.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core20.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core21.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core22.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core23.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core24.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core25.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core26.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core27.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core28.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core29.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core3.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core4.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core5.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core6.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core7.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core8.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core9.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/trace.json']
-  Insight visualize : ['/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/visualize_data.bin']
-  Dump dir(s)       : ['/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/dump']
-  CSV report(s)     : ['/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core0.cubecore0/core0.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core0.cubecore0/core0.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core1.cubecore0/core1.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core1.cubecore0/core1.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core10.cubecore0/core10.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core10.cubecore0/core10.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core11.cubecore0/core11.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core11.cubecore0/core11.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core12.cubecore0/core12.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core12.cubecore0/core12.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core13.cubecore0/core13.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core13.cubecore0/core13.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core16.cubecore0/core16.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core16.cubecore0/core16.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core17.cubecore0/core17.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core17.cubecore0/core17.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core18.cubecore0/core18.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core18.cubecore0/core18.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core19.cubecore0/core19.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core19.cubecore0/core19.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core2.cubecore0/core2.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core2.cubecore0/core2.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core20.cubecore0/core20.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core20.cubecore0/core20.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core21.cubecore0/core21.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core21.cubecore0/core21.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core22.cubecore0/core22.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core22.cubecore0/core22.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core23.cubecore0/core23.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core23.cubecore0/core23.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core24.cubecore0/core24.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core24.cubecore0/core24.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core25.cubecore0/core25.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core25.cubecore0/core25.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core26.cubecore0/core26.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core26.cubecore0/core26.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core27.cubecore0/core27.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core27.cubecore0/core27.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core28.cubecore0/core28.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core28.cubecore0/core28.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core29.cubecore0/core29.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core29.cubecore0/core29.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core3.cubecore0/core3.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core3.cubecore0/core3.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core4.cubecore0/core4.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core4.cubecore0/core4.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core5.cubecore0/core5.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core5.cubecore0/core5.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core6.cubecore0/core6.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core6.cubecore0/core6.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core7.cubecore0/core7.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core7.cubecore0/core7.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core8.cubecore0/core8.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core8.cubecore0/core8.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core9.cubecore0/core9.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core9.cubecore0/core9.cubecore0_instr_exe.csv']
-.
 
 ============================================================================================================================== FAILURES ==============================================================================================================================
 ____________________________________________________________________________________________________________________ test_bf16_4096x4096x128_mfu _____________________________________________________________________________________________________________________
@@ -68,10 +46,11 @@ ________________________________________________________________________________
                 f"CMD: {' '.join(cmd)}\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
             )
     
->       metrics = parse_msprof_op_output(out_dir, proc.stdout)
-                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        try:
+>           metrics = parse_msprof_op_output(out_dir, proc.stdout)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py:402: 
+examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py:405: 
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
 
 output_dir = PosixPath('/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128')
@@ -140,9 +119,104 @@ stdout_text = '[WARN]  Currently, the root permission is used, which is unrecomm
                 f"Failed to parse positive kernel duration from msprof op output under {search_root}. "
                 f"Found CSVs: {[str(p.relative_to(output_dir)) for p in output_dir.rglob('*.csv')]}"
             )
-E           RuntimeError: Failed to parse positive kernel duration from msprof op output under /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128/OPPROF_20261210171259_MBQQROJWZNRKSLAY. Found CSVs: []
+E           RuntimeError: Failed to parse positive kernel duration from msprof op output under /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128/OPPROF_20261210172514_GSAVKIHUORLHGZAB. Found CSVs: []
 
 examples/ascend/deepgemm/test_fp8_gemm_nt_msprof_op.py:243: RuntimeError
+
+The above exception was the direct cause of the following exception:
+
+    @requires_ascend
+    def test_bf16_4096x4096x128_mfu():
+        """Run `msprof op` on bf16_gemm_nt (M=4096, N=4096, K=128) and output its BF16 MFU."""
+        if shutil.which("msprof") is None:
+            msg = "`msprof` CLI not found in PATH"
+            if pytest is not None:
+                pytest.skip(msg)
+            raise unittest.SkipTest(msg)
+    
+        warmup = int(os.environ.get("DEEPGEMM_MSPROF_WARMUP", "3"))
+        launch_count = int(os.environ.get("DEEPGEMM_MSPROF_LAUNCH_COUNT", "1"))
+        aic_metrics = os.environ.get("DEEPGEMM_MSPROF_METRICS", "Default")
+        kernel_name = os.environ.get("DEEPGEMM_MSPROF_KERNEL_NAME", "kernel")
+        flush_l2 = os.environ.get("DEEPGEMM_MSPROF_FLUSH_L2", "1") != "0"
+        keep_raw = os.environ.get("DEEPGEMM_MSPROF_KEEP_RAW", "0") == "1"
+        out_dir = Path(os.environ.get("DEEPGEMM_MSPROF_OUT_DIR", str(DEFAULT_MSPROF_OUT_DIR)))
+        if out_dir.resolve() != THIS_DIR.resolve() and out_dir.exists():
+            shutil.rmtree(out_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
+    
+        device = torch.device("npu", torch.npu.current_device())
+        num_cores = int(os.environ.get("DEEPGEMM_NUM_CORES", str(torch.npu.get_device_properties(device.index).cube_core_num)))
+        cfg = resolve_heuristic_config(num_cores)
+        clock_mhz = _aic_clock_mhz()
+        peak_bf16_tflops = _peak_bf16_tflops(num_cores, clock_mhz)
+        peak_bw_gbps = _peak_bw_gbps()
+        flops = 2.0 * M * N * K
+        total_bytes = _bf16_to_fp8_gemm_bytes(M, N, K)
+    
+        cmd = build_command(
+            output_dir=out_dir,
+            warmup=warmup,
+            launch_count=launch_count,
+            aic_metrics=aic_metrics,
+            kernel_name=kernel_name,
+            flush_l2=flush_l2,
+        )
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"msprof op failed (exit {proc.returncode}):\n"
+                f"CMD: {' '.join(cmd)}\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+            )
+    
+        try:
+            metrics = parse_msprof_op_output(out_dir, proc.stdout)
+        except RuntimeError as exc:
+>           raise RuntimeError(
+                f"{exc}\nCMD: {' '.join(cmd)}\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+            ) from exc
+E           RuntimeError: Failed to parse positive kernel duration from msprof op output under /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128/OPPROF_20261210172514_GSAVKIHUORLHGZAB. Found CSVs: []
+E           CMD: msprof op --aic-metrics=Default --kernel-name=kernel --launch-count=1 --launch-skip-before-match=3 --replay-mode=kernel --output=/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128 /usr/local/python3.12.14/bin/python /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py --worker --warmup 3 --repeat 1
+E           STDOUT:
+E           [WARN]  Currently, the root permission is used, which is unrecommended. Please ensure the security of the execution environment and programs.
+E           [INFO]  Op profiling analysis start.
+E           [INFO]  Running device task: DeviceProf
+E           2026-12-10 17:25:19  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `kernel` with `out_idx=None`
+E           2026-12-10 17:25:23  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `kernel`
+E           [ERROR] 2026-12-10-17:25:26 (PID:262282, Device:0, RankID:-1) ERR99999 UNKNOWN applicaiton exception
+E           [WARN]  Child process exited with return value 1
+E           [ERROR] Get profiling data failed.
+E           [WARN]  Profiling running finished. May cause generating performance files to fail.
+E           [WARN]  Running task failed, data parsing start
+E           [WARN]  No profiling data matched --kernel-name=kernel. All kernels were filtered out or no matching dump was generated. Please confirm the kernel name or wildcard pattern.
+E           [WARN]  Profiling results are empty. No kernel profiling data was generated. Please check the dump output.
+E           [ERROR] Profiling data parse failed. Please check
+E           [INFO]  Op profiling finish. Welcome to next use.
+E           
+E           STDERR:
+E           =================================================================
+E                              >>>>>   MindStudio   <<<<<
+E               THE END-TO-END TOOLCHAIN TO UNLEASH HUAWEI ASCEND COMPUTE
+E           =================================================================
+E           
+E           grep: write error: Broken pipe
+E           Loading tilelang libs from dev root: /home/x00933219/tilelang-tzx/tilelang-asc/build
+E           [17:25:21] /home/x00933219/tilelang-tzx/tilelang-asc/src/ascend/transform/auto_schedule.cc:702: Warning: Python Z3 scheduler failed with exception: Z3 scheduling failed: solver returned unsat, falling back to topological sort
+E           [17:25:21] /home/x00933219/tilelang-tzx/tilelang-asc/src/ascend/transform/auto_schedule.cc:1359: Warning: Ascend AutoSchedule did not enable multi-buffering for buffer "output_ub" although T.annotate_buffer_versions requested 4 versions. The buffer must be eligible in a scheduled serial loop and written before it is read.
+E           Traceback (most recent call last):
+E             File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py", line 464, in <module>
+E               run_worker(warmup=cli.warmup, repeat=cli.repeat, flush_l2=not cli.no_flush_l2)
+E             File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py", line 250, in run_worker
+E               torch.testing.assert_close(d.cpu().float(), expected, rtol=0.15, atol=1.0)
+E             File "/usr/local/python3.12.14/lib/python3.12/site-packages/torch/testing/_comparison.py", line 1600, in assert_close
+E               raise error_metas[0].to_error(msg)
+E           AssertionError: Tensor-likes are not close!
+E           
+E           Mismatched elements: 15905217 / 16777216 (94.8%)
+E           Greatest absolute difference: 456.0 at index (2408, 3486) (up to 1.0 allowed)
+E           Greatest relative difference: inf at index (0, 191) (up to 0.15 allowed)
+
+examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py:407: RuntimeError
 ========================================================================================================================== warnings summary ==========================================================================================================================
 3rdparty/tvm/python/tvm/testing/utils.py:630
   /home/x00933219/tilelang-tzx/tilelang-asc/3rdparty/tvm/python/tvm/testing/utils.py:630: PytestUnknownMarkWarning: Unknown pytest.mark.ascend - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
@@ -154,16 +228,16 @@ total          name                                                             
        0:00:00 grand total                                                                         0        0:00:00        0:00:00
 ======================================================================================================================= test call duration top =======================================================================================================================
 total          name                                                                              num med            max           
-0:01:00.169724 ascend/deepgemm/test_bf16_4096x4096x128_mfu.py::test_bf16_4096x4096x128_simulator   1 0:01:00.169724 0:01:00.169724
-0:00:16.904659 ascend/deepgemm/test_bf16_4096x4096x128_mfu.py::test_bf16_4096x4096x128_mfu         1 0:00:16.904659 0:00:16.904659
-0:01:17.074517 grand total                                                                         3 0:00:16.904659 0:01:00.169724
+0:01:03.196438 ascend/deepgemm/test_bf16_4096x4096x128_mfu.py::test_bf16_4096x4096x128_simulator   1 0:01:03.196438 0:01:03.196438
+0:00:17.173487 ascend/deepgemm/test_bf16_4096x4096x128_mfu.py::test_bf16_4096x4096x128_mfu         1 0:00:17.173487 0:00:17.173487
+0:01:20.370084 grand total                                                                         3 0:00:17.173487 0:01:03.196438
 ====================================================================================================================== test setup duration top =======================================================================================================================
 total          name                                                                              num med            max           
-0:00:00.000219 grand total                                                                         3 0:00:00.000030 0:00:00.000165
+0:00:00.000291 grand total                                                                         3 0:00:00.000035 0:00:00.000228
 ===================================================================================================================== test teardown duration top =====================================================================================================================
 total          name                                                                              num med            max           
-0:00:00.000134 grand total                                                                         3 0:00:00.000048 0:00:00.000061
+0:00:00.000168 grand total                                                                         3 0:00:00.000051 0:00:00.000090
 ====================================================================================================================== short test summary info =======================================================================================================================
-FAILED examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py::test_bf16_4096x4096x128_mfu - RuntimeError: Failed to parse positive kernel duration from msprof op output under /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128/OPPROF_20261210171259_MBQQROJWZNRKSLAY. Found CSVs: []
-========================================================================================================= 1 failed, 2 passed, 1 warning in 77.55s (0:01:17) ==========================================================================================================
+FAILED examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py::test_bf16_4096x4096x128_mfu - RuntimeError: Failed to parse positive kernel duration from msprof op output under /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128/OPPROF_20261210172514_GSAVKIHUORLHGZAB. Found CSVs: []
+========================================================================================================= 1 failed, 2 passed, 1 warning in 80.99s (0:01:20) ==========================================================================================================
 root@44c49407f708:/home/x00933219/tilelang-tzx/tilelang-asc# 
