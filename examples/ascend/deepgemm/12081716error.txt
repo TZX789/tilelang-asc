@@ -1,10 +1,9 @@
-
 ============================================================================================================================== FAILURES ==============================================================================================================================
-____________________________________________________________________________________________________________________ test_bf16_4096x4096x128_mfu _____________________________________________________________________________________________________________________
+__________________________________________________________________________________________________________________ test_bf16_4096x4096x128_col0_mfu __________________________________________________________________________________________________________________
 
     @requires_ascend
-    def test_bf16_4096x4096x128_mfu():
-        """Run `msprof op` on bf16_gemm_nt (M=4096, N=4096, K=128) and output its BF16 MFU."""
+    def test_bf16_4096x4096x128_col0_mfu():
+        """Run `msprof op` on col-0 UB->GM bf16_gemm_nt (M=4096, N=4096, K=128 -> [4096, 1])."""
         if shutil.which("msprof") is None:
             msg = "`msprof` CLI not found in PATH"
             if pytest is not None:
@@ -24,12 +23,12 @@ ________________________________________________________________________________
     
         device = torch.device("npu", torch.npu.current_device())
         num_cores = int(os.environ.get("DEEPGEMM_NUM_CORES", str(torch.npu.get_device_properties(device.index).cube_core_num)))
-        cfg = resolve_heuristic_config(num_cores)
+        cfg = resolve_heuristic_config(num_cores, direct_store=False, l2_ctrl_store_cd=2)
         clock_mhz = _aic_clock_mhz()
         peak_bf16_tflops = _peak_bf16_tflops(num_cores, clock_mhz)
         peak_bw_gbps = _peak_bw_gbps()
         flops = 2.0 * M * N * K
-        total_bytes = _bf16_to_fp8_gemm_bytes(M, N, K)
+        total_bytes = _bf16_col0_gemm_bytes(M, N, K)
     
         cmd = build_command(
             output_dir=out_dir,
@@ -50,10 +49,10 @@ ________________________________________________________________________________
 >           metrics = parse_msprof_op_output(out_dir, proc.stdout)
                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py:405: 
+examples/ascend/deepgemm/test_bf16_4096x4096x128_col0_mfu.py:493: 
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
 
-output_dir = PosixPath('/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128')
+output_dir = PosixPath('/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128_col0')
 stdout_text = '[WARN]  Currently, the root permission is used, which is unrecommended. Please ensure the security of the execution e...e dump output.\n[ERROR] Profiling data parse failed. Please check\n[INFO]  Op profiling finish. Welcome to next use.\n'
 
     def parse_msprof_op_output(output_dir: Path, stdout_text: str = "") -> MsprofOpMetrics:
@@ -119,15 +118,15 @@ stdout_text = '[WARN]  Currently, the root permission is used, which is unrecomm
                 f"Failed to parse positive kernel duration from msprof op output under {search_root}. "
                 f"Found CSVs: {[str(p.relative_to(output_dir)) for p in output_dir.rglob('*.csv')]}"
             )
-E           RuntimeError: Failed to parse positive kernel duration from msprof op output under /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128/OPPROF_20261210172514_GSAVKIHUORLHGZAB. Found CSVs: []
+E           RuntimeError: Failed to parse positive kernel duration from msprof op output under /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128_col0/OPPROF_20261210182121_OENKVPDOXMKZAGED. Found CSVs: []
 
 examples/ascend/deepgemm/test_fp8_gemm_nt_msprof_op.py:243: RuntimeError
 
 The above exception was the direct cause of the following exception:
 
     @requires_ascend
-    def test_bf16_4096x4096x128_mfu():
-        """Run `msprof op` on bf16_gemm_nt (M=4096, N=4096, K=128) and output its BF16 MFU."""
+    def test_bf16_4096x4096x128_col0_mfu():
+        """Run `msprof op` on col-0 UB->GM bf16_gemm_nt (M=4096, N=4096, K=128 -> [4096, 1])."""
         if shutil.which("msprof") is None:
             msg = "`msprof` CLI not found in PATH"
             if pytest is not None:
@@ -147,12 +146,12 @@ The above exception was the direct cause of the following exception:
     
         device = torch.device("npu", torch.npu.current_device())
         num_cores = int(os.environ.get("DEEPGEMM_NUM_CORES", str(torch.npu.get_device_properties(device.index).cube_core_num)))
-        cfg = resolve_heuristic_config(num_cores)
+        cfg = resolve_heuristic_config(num_cores, direct_store=False, l2_ctrl_store_cd=2)
         clock_mhz = _aic_clock_mhz()
         peak_bf16_tflops = _peak_bf16_tflops(num_cores, clock_mhz)
         peak_bw_gbps = _peak_bw_gbps()
         flops = 2.0 * M * N * K
-        total_bytes = _bf16_to_fp8_gemm_bytes(M, N, K)
+        total_bytes = _bf16_col0_gemm_bytes(M, N, K)
     
         cmd = build_command(
             output_dir=out_dir,
@@ -175,15 +174,13 @@ The above exception was the direct cause of the following exception:
 >           raise RuntimeError(
                 f"{exc}\nCMD: {' '.join(cmd)}\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
             ) from exc
-E           RuntimeError: Failed to parse positive kernel duration from msprof op output under /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128/OPPROF_20261210172514_GSAVKIHUORLHGZAB. Found CSVs: []
-E           CMD: msprof op --aic-metrics=Default --kernel-name=kernel --launch-count=1 --launch-skip-before-match=3 --replay-mode=kernel --output=/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128 /usr/local/python3.12.14/bin/python /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py --worker --warmup 3 --repeat 1
+E           RuntimeError: Failed to parse positive kernel duration from msprof op output under /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128_col0/OPPROF_20261210182121_OENKVPDOXMKZAGED. Found CSVs: []
+E           CMD: msprof op --aic-metrics=Default --kernel-name=kernel --launch-count=1 --launch-skip-before-match=3 --replay-mode=kernel --output=/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128_col0 /usr/local/python3.12.14/bin/python /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/test_bf16_4096x4096x128_col0_mfu.py --worker --warmup 3 --repeat 1
 E           STDOUT:
 E           [WARN]  Currently, the root permission is used, which is unrecommended. Please ensure the security of the execution environment and programs.
 E           [INFO]  Op profiling analysis start.
 E           [INFO]  Running device task: DeviceProf
-E           2026-12-10 17:25:19  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `kernel` with `out_idx=None`
-E           2026-12-10 17:25:23  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `kernel`
-E           [ERROR] 2026-12-10-17:25:26 (PID:262282, Device:0, RankID:-1) ERR99999 UNKNOWN applicaiton exception
+E           [ERROR] 2026-12-10-18:21:27 (PID:275189, Device:-1, RankID:-1) ERR99999 UNKNOWN applicaiton exception
 E           [WARN]  Child process exited with return value 1
 E           [ERROR] Get profiling data failed.
 E           [WARN]  Profiling running finished. May cause generating performance files to fail.
@@ -201,22 +198,55 @@ E           =================================================================
 E           
 E           grep: write error: Broken pipe
 E           Loading tilelang libs from dev root: /home/x00933219/tilelang-tzx/tilelang-asc/build
-E           [17:25:21] /home/x00933219/tilelang-tzx/tilelang-asc/src/ascend/transform/auto_schedule.cc:702: Warning: Python Z3 scheduler failed with exception: Z3 scheduling failed: solver returned unsat, falling back to topological sort
-E           [17:25:21] /home/x00933219/tilelang-tzx/tilelang-asc/src/ascend/transform/auto_schedule.cc:1359: Warning: Ascend AutoSchedule did not enable multi-buffering for buffer "output_ub" although T.annotate_buffer_versions requested 4 versions. The buffer must be eligible in a scheduled serial loop and written before it is read.
 E           Traceback (most recent call last):
-E             File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py", line 464, in <module>
+E             File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/test_bf16_4096x4096x128_col0_mfu.py", line 552, in <module>
 E               run_worker(warmup=cli.warmup, repeat=cli.repeat, flush_l2=not cli.no_flush_l2)
-E             File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py", line 250, in run_worker
-E               torch.testing.assert_close(d.cpu().float(), expected, rtol=0.15, atol=1.0)
-E             File "/usr/local/python3.12.14/lib/python3.12/site-packages/torch/testing/_comparison.py", line 1600, in assert_close
-E               raise error_metas[0].to_error(msg)
-E           AssertionError: Tensor-likes are not close!
-E           
-E           Mismatched elements: 15905217 / 16777216 (94.8%)
-E           Greatest absolute difference: 456.0 at index (2408, 3486) (up to 1.0 allowed)
-E           Greatest relative difference: inf at index (0, 191) (up to 0.15 allowed)
+E             File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/test_bf16_4096x4096x128_col0_mfu.py", line 319, in run_worker
+E               kernel = build_col0_bf16_gemm(None, N, K, cfg)
+E                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E             File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/test_bf16_4096x4096x128_col0_mfu.py", line 234, in build_col0_bf16_gemm
+E               return _compile()
+E                      ^^^^^^^^^^
+E             File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/jit/__init__.py", line 555, in __call__
+E               kernel = self.compile(*args, **kwargs)
+E                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E             File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/jit/__init__.py", line 469, in compile
+E               prim_func = self.get_tir(*args, **kwargs)
+E                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E             File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/jit/__init__.py", line 390, in get_tir
+E               tir = self.func(*args, **kwargs)
+E                     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+E             File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/language/eager/builder.py", line 1709, in __call__
+E               return self.get_tir(*args, **kwargs)
+E                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E             File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/language/eager/builder.py", line 1698, in get_tir
+E               template = self._build_tir_template(*args, **kwargs)
+E                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E             File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/language/eager/builder.py", line 1665, in _build_tir_template
+E               return TirTemplate.from_lazy_style(self.orig_func.__name__, self.orig_func(*args, **kwargs))
+E                                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E             File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/test_bf16_4096x4096x128_col0_mfu.py", line 167, in _compile
+E               @T.prim_func
+E                ^^^^^^^^^^^
+E             File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/language/eager/builder.py", line 1790, in prim_func
+E               return impl(func) if func is not None else impl
+E                      ^^^^^^^^^^
+E             File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/language/eager/builder.py", line 1754, in impl
+E               func_annot = get_type_hints(func)
+E                            ^^^^^^^^^^^^^^^^^^^^
+E             File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/language/eager/builder.py", line 1171, in get_type_hints
+E               hints[name] = _eval_type(value, globalns=globalns, localns=localns)
+E                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E             File "/usr/local/python3.12.14/lib/python3.12/typing.py", line 415, in _eval_type
+E               return t._evaluate(globalns, localns, type_params, recursive_guard=recursive_guard)
+E                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E             File "/usr/local/python3.12.14/lib/python3.12/typing.py", line 947, in _evaluate
+E               eval(self.__forward_code__, globalns, localns),
+E               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E             File "<string>", line 1, in <module>
+E           NameError: name 'a_type' is not defined. Did you mean: 'type'?
 
-examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py:407: RuntimeError
+examples/ascend/deepgemm/test_bf16_4096x4096x128_col0_mfu.py:495: RuntimeError
 ========================================================================================================================== warnings summary ==========================================================================================================================
 3rdparty/tvm/python/tvm/testing/utils.py:630
   /home/x00933219/tilelang-tzx/tilelang-asc/3rdparty/tvm/python/tvm/testing/utils.py:630: PytestUnknownMarkWarning: Unknown pytest.mark.ascend - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
@@ -224,20 +254,19 @@ examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py:407: RuntimeError
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
 ======================================================================================================================== fixture duration top ========================================================================================================================
-total          name                                                                              num med            max           
-       0:00:00 grand total                                                                         0        0:00:00        0:00:00
+total          name                                                                                  num med            max           
+       0:00:00 grand total                                                                             0        0:00:00        0:00:00
 ======================================================================================================================= test call duration top =======================================================================================================================
-total          name                                                                              num med            max           
-0:01:03.196438 ascend/deepgemm/test_bf16_4096x4096x128_mfu.py::test_bf16_4096x4096x128_simulator   1 0:01:03.196438 0:01:03.196438
-0:00:17.173487 ascend/deepgemm/test_bf16_4096x4096x128_mfu.py::test_bf16_4096x4096x128_mfu         1 0:00:17.173487 0:00:17.173487
-0:01:20.370084 grand total                                                                         3 0:00:17.173487 0:01:03.196438
+total          name                                                                                  num med            max           
+0:00:10.583871 ascend/deepgemm/test_bf16_4096x4096x128_col0_mfu.py::test_bf16_4096x4096x128_col0_mfu   1 0:00:10.583871 0:00:10.583871
+0:00:10.583871 grand total                                                                             1 0:00:10.583871 0:00:10.583871
 ====================================================================================================================== test setup duration top =======================================================================================================================
-total          name                                                                              num med            max           
-0:00:00.000291 grand total                                                                         3 0:00:00.000035 0:00:00.000228
+total          name                                                                                  num med            max           
+0:00:00.000141 grand total                                                                             1 0:00:00.000141 0:00:00.000141
 ===================================================================================================================== test teardown duration top =====================================================================================================================
-total          name                                                                              num med            max           
-0:00:00.000168 grand total                                                                         3 0:00:00.000051 0:00:00.000090
+total          name                                                                                  num med            max           
+0:00:00.000067 grand total                                                                             1 0:00:00.000067 0:00:00.000067
 ====================================================================================================================== short test summary info =======================================================================================================================
-FAILED examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py::test_bf16_4096x4096x128_mfu - RuntimeError: Failed to parse positive kernel duration from msprof op output under /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128/OPPROF_20261210172514_GSAVKIHUORLHGZAB. Found CSVs: []
-========================================================================================================= 1 failed, 2 passed, 1 warning in 80.99s (0:01:20) ==========================================================================================================
+FAILED examples/ascend/deepgemm/test_bf16_4096x4096x128_col0_mfu.py::test_bf16_4096x4096x128_col0_mfu - RuntimeError: Failed to parse positive kernel duration from msprof op output under /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128_col0/OPPROF_20261210182121_OENKVPDOXMKZAGED. Found CSVs: []
+============================================================================================================ 1 failed, 2 deselected, 1 warning in 10.87s =============================================================================================================
 root@44c49407f708:/home/x00933219/tilelang-tzx/tilelang-asc# 
