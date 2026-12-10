@@ -1,23 +1,32 @@
-root@44c49407f708:/home/x00933219/tilelang-tzx/tilelang-asc# python examples/ascend/deepgemm/test_fp8_1024x512x128_msprof_op.py -k test_fp8_1024x512x128_bk128_l1x2_compare_msprof_op
+root@44c49407f708:/home/x00933219/tilelang-tzx/tilelang-asc# python examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py -k test_bf16_4096x4096x128_mfu
 grep: write error: Broken pipe
-Loading tilelang libs from dev root: /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/m-grouped-gemm/repos/operator/build
-================================================================================================================================== test session starts ==================================================================================================================================
+Loading tilelang libs from dev root: /home/x00933219/tilelang-tzx/tilelang-asc/build
+======================================================================================================================== test session starts =========================================================================================================================
 platform linux -- Python 3.12.14, pytest-9.1.1, pluggy-1.6.0
 rootdir: /home/x00933219/tilelang-tzx/tilelang-asc/examples
 configfile: pytest.ini
 plugins: durations-1.9.0, xdist-3.8.0, timeout-2.5.0, platformdirs-4.12.4, anyio-4.15.1
-collected 3 items / 2 deselected / 1 selected                                                                                                                                                                                                                                           
+collected 3 items                                                                                                                                                                                                                                                    
 
-examples/ascend/deepgemm/test_fp8_1024x512x128_msprof_op.py 
-=== fp8_gemm_nt (M=1024, N=512, K=128) `msprof op` Comparison on npu:0 (cores=28, clock=1650MHz, peak_fp8=756.94 TFLOPS) ===
-F
+examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py .F
+Running simulator command:
+  msprof op simulator --soc-version=Ascend950PR_9579 --launch-count=1 --aic-metrics=PipeUtilization,ResourceConflictRatio --dump=on --output=/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128 /usr/local/python3.12.14/bin/python /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py --worker --warmup 0 --repeat 1 --no-flush-l2
 
-======================================================================================================================================= FAILURES ========================================================================================================================================
-__________________________________________________________________________________________________________________ test_fp8_1024x512x128_bk128_l1x2_compare_msprof_op ___________________________________________________________________________________________________________________
+=== msprof op simulator output summary (/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128) ===
+  Output root       : /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128
+  OPPROF dir(s)     : ['/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD']
+  Trace JSON        : ['/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core0.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core1.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core10.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core11.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core12.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core13.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core16.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core17.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core18.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core19.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core2.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core20.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core21.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core22.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core23.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core24.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core25.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core26.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core27.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core28.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core29.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core3.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core4.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core5.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core6.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core7.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core8.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core9.cubecore0/trace.json', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/trace.json']
+  Insight visualize : ['/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/visualize_data.bin']
+  Dump dir(s)       : ['/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/dump']
+  CSV report(s)     : ['/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core0.cubecore0/core0.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core0.cubecore0/core0.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core1.cubecore0/core1.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core1.cubecore0/core1.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core10.cubecore0/core10.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core10.cubecore0/core10.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core11.cubecore0/core11.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core11.cubecore0/core11.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core12.cubecore0/core12.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core12.cubecore0/core12.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core13.cubecore0/core13.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core13.cubecore0/core13.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core16.cubecore0/core16.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core16.cubecore0/core16.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core17.cubecore0/core17.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core17.cubecore0/core17.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core18.cubecore0/core18.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core18.cubecore0/core18.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core19.cubecore0/core19.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core19.cubecore0/core19.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core2.cubecore0/core2.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core2.cubecore0/core2.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core20.cubecore0/core20.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core20.cubecore0/core20.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core21.cubecore0/core21.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core21.cubecore0/core21.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core22.cubecore0/core22.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core22.cubecore0/core22.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core23.cubecore0/core23.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core23.cubecore0/core23.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core24.cubecore0/core24.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core24.cubecore0/core24.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core25.cubecore0/core25.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core25.cubecore0/core25.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core26.cubecore0/core26.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core26.cubecore0/core26.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core27.cubecore0/core27.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core27.cubecore0/core27.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core28.cubecore0/core28.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core28.cubecore0/core28.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core29.cubecore0/core29.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core29.cubecore0/core29.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core3.cubecore0/core3.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core3.cubecore0/core3.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core4.cubecore0/core4.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core4.cubecore0/core4.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core5.cubecore0/core5.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core5.cubecore0/core5.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core6.cubecore0/core6.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core6.cubecore0/core6.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core7.cubecore0/core7.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core7.cubecore0/core7.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core8.cubecore0/core8.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core8.cubecore0/core8.cubecore0_instr_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core9.cubecore0/core9.cubecore0_code_exe.csv', '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_sim_bf16_4096x4096x128/OPPROF_20261210171314_NZOGFZALWHBAMUZD/simulator/core9.cubecore0/core9.cubecore0_instr_exe.csv']
+.
+
+============================================================================================================================== FAILURES ==============================================================================================================================
+____________________________________________________________________________________________________________________ test_bf16_4096x4096x128_mfu _____________________________________________________________________________________________________________________
 
     @requires_ascend
-    def test_fp8_1024x512x128_bk128_l1x2_compare_msprof_op():
-        """Compare block_k=128 + doubled L1 stages (L1=8) vs default heuristic (block_k=256, L1=4)."""
+    def test_bf16_4096x4096x128_mfu():
+        """Run `msprof op` on bf16_gemm_nt (M=4096, N=4096, K=128) and output its BF16 MFU."""
         if shutil.which("msprof") is None:
             msg = "`msprof` CLI not found in PATH"
             if pytest is not None:
@@ -30,88 +39,131 @@ ________________________________________________________________________________
         kernel_name = os.environ.get("DEEPGEMM_MSPROF_KERNEL_NAME", "kernel")
         flush_l2 = os.environ.get("DEEPGEMM_MSPROF_FLUSH_L2", "1") != "0"
         keep_raw = os.environ.get("DEEPGEMM_MSPROF_KEEP_RAW", "0") == "1"
-        out_root = Path(os.environ.get("DEEPGEMM_MSPROF_OUT_DIR", "/tmp/msprof_op_fp8_1024x512x128_compare"))
-        out_root.mkdir(parents=True, exist_ok=True)
+        out_dir = Path(os.environ.get("DEEPGEMM_MSPROF_OUT_DIR", str(DEFAULT_MSPROF_OUT_DIR)))
+        if out_dir.resolve() != THIS_DIR.resolve() and out_dir.exists():
+            shutil.rmtree(out_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
     
         device = torch.device("npu", torch.npu.current_device())
         num_cores = int(os.environ.get("DEEPGEMM_NUM_CORES", str(torch.npu.get_device_properties(device.index).cube_core_num)))
+        cfg = resolve_heuristic_config(num_cores)
         clock_mhz = _aic_clock_mhz()
-        peak_fp8_tflops = _peak_fp8_tflops(num_cores, clock_mhz)
+        peak_bf16_tflops = _peak_bf16_tflops(num_cores, clock_mhz)
+        peak_bw_gbps = _peak_bw_gbps()
+        flops = 2.0 * M * N * K
+        total_bytes = _bf16_to_fp8_gemm_bytes(M, N, K)
     
-        rows = [
-            _profile_variant(
-                variant,
-                case_dir=out_root / variant,
-                num_cores=num_cores,
-                peak_fp8_tflops=peak_fp8_tflops,
-                warmup=warmup,
-                launch_count=launch_count,
-                aic_metrics=aic_metrics,
-                kernel_name=kernel_name,
-                flush_l2=flush_l2,
-                keep_raw=keep_raw,
+        cmd = build_command(
+            output_dir=out_dir,
+            warmup=warmup,
+            launch_count=launch_count,
+            aic_metrics=aic_metrics,
+            kernel_name=kernel_name,
+            flush_l2=flush_l2,
+        )
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"msprof op failed (exit {proc.returncode}):\n"
+                f"CMD: {' '.join(cmd)}\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
             )
-            for variant in ("bk128_l1x2", "default")
-        ]
     
-        print(
-            f"\n=== fp8_gemm_nt (M={M}, N={N}, K={K}) `msprof op` Comparison on {device} "
-            f"(cores={num_cores}, clock={clock_mhz:.0f}MHz, peak_fp8={peak_fp8_tflops:.2f} TFLOPS) ==="
+>       metrics = parse_msprof_op_output(out_dir, proc.stdout)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py:402: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+output_dir = PosixPath('/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128')
+stdout_text = '[WARN]  Currently, the root permission is used, which is unrecommended. Please ensure the security of the execution e...e dump output.\n[ERROR] Profiling data parse failed. Please check\n[INFO]  Op profiling finish. Welcome to next use.\n'
+
+    def parse_msprof_op_output(output_dir: Path, stdout_text: str = "") -> MsprofOpMetrics:
+        """Parse duration and pipe ratios from `msprof op` OPPROF CSV artifacts."""
+        opprof_dirs = sorted(output_dir.glob("OPPROF_*"))
+        search_root = opprof_dirs[-1] if opprof_dirs else output_dir
+    
+        duration_us: float | None = None
+        block_dim = ""
+        aic_mac_ratio: float | None = None
+        aic_scalar_ratio: float | None = None
+        aic_mte2_ratio: float | None = None
+        aic_fixpipe_ratio: float | None = None
+    
+        basic_candidates = (
+            "Task Duration(us)",
+            "Op Duration(us)",
+            "Duration(us)",
+            "task_duration(us)",
+            "duration(us)",
         )
-        for variant, cfg, *_ in rows:
->           print(format_strategy(cfg, variant))
-                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        for csv_path in sorted(search_root.rglob("*.csv")):
+            name_low = csv_path.name.lower()
+            with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
+                rows = list(csv.DictReader(f))
+            if not rows:
+                continue
+    
+            if any(tag in name_low for tag in ("opbasicinfo", "op_basic_info", "op_summary")):
+                durations = [d for row in rows if (d := _pick_column(row, basic_candidates)) is not None and d > 0]
+                if durations:
+                    duration_us = sum(durations) / len(durations)
+                for row in rows:
+                    lowered = {k.strip().lower(): v for k, v in row.items() if k is not None}
+                    for key in ("block dim", "block_dim", "mix block dim"):
+                        if lowered.get(key):
+                            block_dim = lowered[key].strip()
+                            break
+                    if block_dim:
+                        break
+    
+            if any(tag in name_low for tag in ("pipeutilization", "pipe_utilization", "op_summary", "arithmetic")):
+                mac_vals = [v for r in rows if (v := _pick_column(r, ("aic_mac_ratio", "mac_ratio"))) is not None]
+                scalar_vals = [v for r in rows if (v := _pick_column(r, ("aic_scalar_ratio", "scalar_ratio"))) is not None]
+                mte2_vals = [v for r in rows if (v := _pick_column(r, ("aic_mte2_ratio", "mte2_ratio"))) is not None]
+                fixp_vals = [v for r in rows if (v := _pick_column(r, ("aic_fixpipe_ratio", "fixpipe_ratio"))) is not None]
+                if mac_vals:
+                    aic_mac_ratio = sum(mac_vals) / len(mac_vals)
+                if scalar_vals:
+                    aic_scalar_ratio = sum(scalar_vals) / len(scalar_vals)
+                if mte2_vals:
+                    aic_mte2_ratio = sum(mte2_vals) / len(mte2_vals)
+                if fixp_vals:
+                    aic_fixpipe_ratio = sum(fixp_vals) / len(fixp_vals)
+    
+        if duration_us is None and stdout_text:
+            match = re.search(r"(?:Task|Op)?\s*Duration\s*\(us\)\s*[:=|\t ]+([0-9]+(?:\.[0-9]+)?)", stdout_text, re.I)
+            if match:
+                duration_us = float(match.group(1))
+    
+        if duration_us is None or duration_us <= 0:
+>           raise RuntimeError(
+                f"Failed to parse positive kernel duration from msprof op output under {search_root}. "
+                f"Found CSVs: {[str(p.relative_to(output_dir)) for p in output_dir.rglob('*.csv')]}"
+            )
+E           RuntimeError: Failed to parse positive kernel duration from msprof op output under /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128/OPPROF_20261210171259_MBQQROJWZNRKSLAY. Found CSVs: []
 
-examples/ascend/deepgemm/test_fp8_1024x512x128_msprof_op.py:379: 
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-
-cfg = GemmConfig(block_m=160, block_n=128, block_k=128, mad_m=160, mad_n=128, mad_k=128, num_l1_stages=8, num_l0_stages=2, num_epilogue_stages=1, num_l1_sf_stages=2, sf_k_blocks=1, l2_ctrl_a=0, l2_ctrl_b=0, l2_ctrl_store_cd=4, num_blocks=28), label = 'bk128_l1x2'
-
-    def format_strategy(cfg, label: str = "default") -> str:
-        """Format tiling, wave geometry, and multibuffering strategy for display."""
-        m_tiles = _ceil_div(M, cfg.block_m)
-        n_tiles = _ceil_div(N, cfg.block_n)
-        k_blocks = _ceil_div(K, cfg.block_k)
-        mad_k_steps = _ceil_div(min(K, cfg.block_k), cfg.mad_k)
-        total_tiles = m_tiles * n_tiles
-        waves = _ceil_div(total_tiles, cfg.num_blocks)
-        return "\n".join(
-            [
-                f"Strategy [{label}] for fp8_gemm_nt (M={M}, N={N}, K={K}, cd_dtype=bfloat16, cores={cfg.num_blocks}):",
-                f"  Tiling         : BLOCK={cfg.block_m}x{cfg.block_n}x{cfg.block_k}, MAD={cfg.mad_m}x{cfg.mad_n}x{cfg.mad_k}",
-                f"  Tile grid      : {m_tiles}x{n_tiles}={total_tiles} tiles ({waves} wave on {cfg.num_blocks} cores), "
-                f"k_blocks={k_blocks}, mad_k_steps={mad_k_steps}",
-                f"  Multibuffering : L1={cfg.num_l1_stages}, L1_SF={cfg.num_l1_sf_stages} (sf_k_blocks={cfg.sf_k_blocks}), "
-                f"L0A/L0B={cfg.num_l0_stages}, L0C=1, UB={cfg.num_epilogue_stages}",
-                f"  L2 & Epilogue  : l2_ctrl=(A:{cfg.l2_ctrl_a}, B:{cfg.l2_ctrl_b}, CD:{cfg.l2_ctrl_store_cd}), "
->               f"direct_store={cfg.direct_store}, dual_aiv_dequant={cfg.dual_aiv_dequant}",
-                                ^^^^^^^^^^^^^^^^
-                f"  Residency      : resident_a={cfg.resident_a}, resident_b={cfg.resident_b}, resident_sf={cfg.resident_sf}",
-            ]
-        )
-E       AttributeError: 'GemmConfig' object has no attribute 'direct_store'
-
-examples/ascend/deepgemm/test_fp8_1024x512x128_msprof_op.py:118: AttributeError
-=================================================================================================================================== warnings summary ====================================================================================================================================
-.workspace/m-grouped-gemm/repos/operator/3rdparty/tvm/python/tvm/testing/utils.py:630
-  /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/m-grouped-gemm/repos/operator/3rdparty/tvm/python/tvm/testing/utils.py:630: PytestUnknownMarkWarning: Unknown pytest.mark.ascend - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+examples/ascend/deepgemm/test_fp8_gemm_nt_msprof_op.py:243: RuntimeError
+========================================================================================================================== warnings summary ==========================================================================================================================
+3rdparty/tvm/python/tvm/testing/utils.py:630
+  /home/x00933219/tilelang-tzx/tilelang-asc/3rdparty/tvm/python/tvm/testing/utils.py:630: PytestUnknownMarkWarning: Unknown pytest.mark.ascend - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
     yield getattr(pytest.mark, self.name)
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-================================================================================================================================= fixture duration top ==================================================================================================================================
-total          name                                                                                                   num med            max           
-       0:00:00 grand total                                                                                              0        0:00:00        0:00:00
-================================================================================================================================ test call duration top =================================================================================================================================
-total          name                                                                                                   num med            max           
-0:00:33.219378 ascend/deepgemm/test_fp8_1024x512x128_msprof_op.py::test_fp8_1024x512x128_bk128_l1x2_compare_msprof_op   1 0:00:33.219378 0:00:33.219378
-0:00:33.219378 grand total                                                                                              1 0:00:33.219378 0:00:33.219378
-================================================================================================================================ test setup duration top ================================================================================================================================
-total          name                                                                                                   num med            max           
-0:00:00.000154 grand total                                                                                              1 0:00:00.000154 0:00:00.000154
-============================================================================================================================== test teardown duration top ===============================================================================================================================
-total          name                                                                                                   num med            max           
-0:00:00.000072 grand total                                                                                              1 0:00:00.000072 0:00:00.000072
-================================================================================================================================ short test summary info ================================================================================================================================
-FAILED examples/ascend/deepgemm/test_fp8_1024x512x128_msprof_op.py::test_fp8_1024x512x128_bk128_l1x2_compare_msprof_op - AttributeError: 'GemmConfig' object has no attribute 'direct_store'
-====================================================================================================================== 1 failed, 2 deselected, 1 warning in 33.60s ======================================================================================================================
+======================================================================================================================== fixture duration top ========================================================================================================================
+total          name                                                                              num med            max           
+       0:00:00 grand total                                                                         0        0:00:00        0:00:00
+======================================================================================================================= test call duration top =======================================================================================================================
+total          name                                                                              num med            max           
+0:01:00.169724 ascend/deepgemm/test_bf16_4096x4096x128_mfu.py::test_bf16_4096x4096x128_simulator   1 0:01:00.169724 0:01:00.169724
+0:00:16.904659 ascend/deepgemm/test_bf16_4096x4096x128_mfu.py::test_bf16_4096x4096x128_mfu         1 0:00:16.904659 0:00:16.904659
+0:01:17.074517 grand total                                                                         3 0:00:16.904659 0:01:00.169724
+====================================================================================================================== test setup duration top =======================================================================================================================
+total          name                                                                              num med            max           
+0:00:00.000219 grand total                                                                         3 0:00:00.000030 0:00:00.000165
+===================================================================================================================== test teardown duration top =====================================================================================================================
+total          name                                                                              num med            max           
+0:00:00.000134 grand total                                                                         3 0:00:00.000048 0:00:00.000061
+====================================================================================================================== short test summary info =======================================================================================================================
+FAILED examples/ascend/deepgemm/test_bf16_4096x4096x128_mfu.py::test_bf16_4096x4096x128_mfu - RuntimeError: Failed to parse positive kernel duration from msprof op output under /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128/OPPROF_20261210171259_MBQQROJWZNRKSLAY. Found CSVs: []
+========================================================================================================= 1 failed, 2 passed, 1 warning in 77.55s (0:01:17) ==========================================================================================================
 root@44c49407f708:/home/x00933219/tilelang-tzx/tilelang-asc# 
