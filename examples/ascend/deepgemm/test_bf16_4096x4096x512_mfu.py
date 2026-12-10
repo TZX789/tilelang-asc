@@ -1,0 +1,470 @@
+"""Benchmark bf16_gemm_nt (M=4096, N=4096, K=512) with `msprof op` (and simulator) and report BF16 MFU.
+
+Two modes in one file:
+1. Driver / pytest mode (default):
+   - Queries `_heuristics.pyx` for the selected BF16 tiling/multibuffering strategy
+     (with `direct_store=True` by default, override via `DEEPGEMM_DIRECT_STORE=0`).
+   - Runs `msprof op` in a subprocess, parses device duration and AIC pipe ratios,
+     and prints achieved TFLOPS and BF16 MFU%.
+   - Also provides `test_bf16_4096x4096x512_simulator` for `msprof op simulator`.
+2. Worker mode (`--worker`):
+   - Executed inside `msprof op` / `msprof op simulator` to warm up, verify numerical
+     correctness, optionally flush L2, and launch `build_bf16_gemm`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+from dataclasses import replace
+from pathlib import Path
+
+import torch
+
+# Allow importing `examples.ascend.deepgemm` when run directly without shadowing
+# an installed `tilelang` package in site-packages if `<repo>/build` is absent.
+REPO_ROOT = Path(__file__).resolve().parents[3]
+if str(REPO_ROOT) not in sys.path:
+    if (REPO_ROOT / "build" / "lib").exists() and (REPO_ROOT / "build" / "tvm").exists():
+        sys.path.insert(0, str(REPO_ROOT))
+    else:
+        sys.path.append(str(REPO_ROOT))
+
+THIS_DIR = Path(__file__).resolve().parent
+if str(THIS_DIR) not in sys.path:
+    sys.path.insert(0, str(THIS_DIR))
+
+from test_fp8_gemm_nt_msprof_op import (
+    DEFAULT_AIC_CLOCK_MHZ,
+    DEFAULT_NUM_CORES,
+    _aic_clock_mhz,
+    _ceil_div,
+    parse_msprof_op_output,
+    requires_ascend,
+)
+
+try:
+    import pytest
+except ImportError:
+    pytest = None
+
+M = 4096
+N = 4096
+K = 512
+
+# Ascend 950PR BF16 peak throughput & memory bandwidth constants.
+# Peak HBM bandwidth on Ascend 950PR: 1.6 TB/s = 1600 GB/s (override via DEEPGEMM_PEAK_BW_GBPS).
+BF16_FLOPS_PER_CYCLE = 8192
+DEFAULT_PEAK_BW_GBPS = 1600.0
+DEFAULT_SIM_SOC = "Ascend950PR_9579"
+DEFAULT_MSPROF_OUT_DIR = THIS_DIR / "msprof_op_bf16_4096x4096x512"
+DEFAULT_SIM_OUT_DIR = THIS_DIR / "msprof_op_sim_bf16_4096x4096x512"
+
+
+def _direct_store_enabled() -> bool:
+    return os.environ.get("DEEPGEMM_DIRECT_STORE", "1") != "0"
+
+
+def _peak_bf16_tflops(num_cores: int, clock_mhz: float | None = None) -> float:
+    clk = _aic_clock_mhz() if clock_mhz is None else clock_mhz
+    return num_cores * BF16_FLOPS_PER_CYCLE * clk * 1e6 / 1e12
+
+
+def _peak_bw_gbps() -> float:
+    return float(os.environ.get("DEEPGEMM_PEAK_BW_GBPS", str(DEFAULT_PEAK_BW_GBPS)))
+
+
+def _compute_mfu(flops: float, latency_us: float, peak_tflops: float) -> float:
+    achieved_tflops = flops / (latency_us * 1e-6) / 1e12
+    return achieved_tflops / peak_tflops
+
+
+def _bf16_gemm_bytes(m: int, n: int, k: int) -> float:
+    """Minimum algorithmic GM traffic in bytes for C[M,N] = A[M,K] @ B[N,K]^T in BF16 (2 B/elem)."""
+    return float((m * k + n * k + m * n) * 2)
+
+
+def _compute_bwu(total_bytes: float, latency_us: float, peak_bw_gbps: float) -> tuple[float, float]:
+    """Return (achieved_bw_gbps, bwu_ratio) using decimal GB/s (1 TB/s = 1000 GB/s)."""
+    achieved_bw_gbps = total_bytes / (latency_us * 1e-6) / 1e9
+    return achieved_bw_gbps, achieved_bw_gbps / peak_bw_gbps
+
+
+def resolve_heuristic_config(num_cores: int = DEFAULT_NUM_CORES, *, direct_store: bool | None = None):
+    """Query `select_gemm_config` (`_heuristics.pyx`) for bf16_gemm_nt (4096x4096x512)."""
+    from examples.ascend.deepgemm.config import GemmDesc, GemmType, Major, execution_config, select_gemm_config
+
+    desc = GemmDesc(
+        m=M,
+        n=N,
+        k=K,
+        a_dtype="bfloat16",
+        b_dtype="bfloat16",
+        cd_dtype="bfloat16",
+        major_a=Major.K,
+        major_b=Major.K,
+        acc=False,
+        gemm_type=GemmType.Normal,
+        expected_m=M,
+        expected_k=K,
+        num_cores=num_cores,
+        outer_stride_a=K,
+        outer_stride_b=K,
+    )
+    cfg = execution_config(desc, select_gemm_config(desc))
+    use_direct = _direct_store_enabled() if direct_store is None else direct_store
+    return replace(cfg, direct_store=use_direct)
+
+
+def format_strategy(cfg) -> str:
+    m_tiles = _ceil_div(M, cfg.block_m)
+    n_tiles = _ceil_div(N, cfg.block_n)
+    total_tiles = m_tiles * n_tiles
+    waves = _ceil_div(total_tiles, cfg.num_blocks)
+    return "\n".join(
+        [
+            f"Strategy for bf16_gemm_nt (M={M}, N={N}, K={K}, dtype=bfloat16, cores={cfg.num_blocks}):",
+            f"  Tiling         : BLOCK={cfg.block_m}x{cfg.block_n}x{cfg.block_k}, MAD={cfg.mad_m}x{cfg.mad_n}x{cfg.mad_k}",
+            f"  Tile grid      : {m_tiles}x{n_tiles}={total_tiles} tiles ({waves} waves on {cfg.num_blocks} cores)",
+            f"  Multibuffering : L1={cfg.num_l1_stages}, L0A/L0B={cfg.num_l0_stages}, L0C=1, UB={cfg.num_epilogue_stages}",
+            f"  L2 & Epilogue  : l2_ctrl=(A:{cfg.l2_ctrl_a}, B:{cfg.l2_ctrl_b}, CD:{cfg.l2_ctrl_store_cd}), "
+            f"direct_store={cfg.direct_store}",
+        ]
+    )
+
+
+def build_command(
+    *,
+    output_dir: Path,
+    warmup: int = 3,
+    launch_count: int = 1,
+    aic_metrics: str = "Default",
+    kernel_name: str = "kernel",
+    replay_mode: str = "kernel",
+    flush_l2: bool = True,
+    python_exe: str | None = None,
+) -> list[str]:
+    cmd = [
+        "msprof",
+        "op",
+        f"--aic-metrics={aic_metrics}",
+        f"--kernel-name={kernel_name}",
+        f"--launch-count={launch_count}",
+        f"--launch-skip-before-match={warmup}",
+        f"--replay-mode={replay_mode}",
+        f"--output={output_dir}",
+        python_exe or sys.executable,
+        str(Path(__file__).resolve()),
+        "--worker",
+        "--warmup",
+        str(warmup),
+        "--repeat",
+        str(launch_count),
+    ]
+    if not flush_l2:
+        cmd.append("--no-flush-l2")
+    return cmd
+
+
+def build_simulator_command(
+    *,
+    output_dir: Path,
+    soc_version: str | None = None,
+    warmup: int = 0,
+    launch_count: int = 1,
+    aic_metrics: str = "PipeUtilization,ResourceConflictRatio",
+    kernel_name: str | None = None,
+    dump: bool = True,
+    core_id: str | None = None,
+    python_exe: str | None = None,
+) -> list[str]:
+    soc = soc_version or os.environ.get("DEEPGEMM_SIM_SOC") or os.environ.get("SIM_SOC") or DEFAULT_SIM_SOC
+    cmd = [
+        "msprof",
+        "op",
+        "simulator",
+        f"--soc-version={soc}",
+        f"--launch-count={launch_count}",
+        f"--aic-metrics={aic_metrics}",
+        f"--dump={'on' if dump else 'off'}",
+        f"--output={output_dir}",
+    ]
+    if kernel_name:
+        cmd.append(f"--kernel-name={kernel_name}")
+    if warmup > 0:
+        cmd.append(f"--launch-skip-before-match={warmup}")
+    if core_id is not None:
+        cmd.append(f"--core-id={core_id}")
+    cmd.extend(
+        [
+            python_exe or sys.executable,
+            str(Path(__file__).resolve()),
+            "--worker",
+            "--warmup",
+            str(warmup),
+            "--repeat",
+            str(launch_count),
+            "--no-flush-l2",
+        ]
+    )
+    return cmd
+
+
+def run_worker(*, warmup: int = 3, repeat: int = 1, flush_l2: bool = True) -> None:
+    """Compile and execute bf16_gemm_nt (4096x4096x512) inside `msprof op` / `msprof op simulator`."""
+    from examples.ascend.deepgemm.config import GemmType, Major
+    from examples.ascend.deepgemm.kernels import build_bf16_gemm
+
+    device = torch.device("npu", torch.npu.current_device())
+    num_cores = int(os.environ.get("DEEPGEMM_NUM_CORES", str(torch.npu.get_device_properties(device.index).cube_core_num)))
+    cfg = resolve_heuristic_config(num_cores)
+    # Match dense bf16_gemm_nt default (`compiled_dims="nk"`): dynamic M, static N & K.
+    kernel = build_bf16_gemm(None, N, K, Major.K, Major.K, "bfloat16", False, cfg, "identity", GemmType.Normal)
+
+    # Prepare inputs on CPU and H2D-copy so no extra NPU init/cast kernels pollute simulator capture.
+    a_cpu = torch.randint(-2, 3, (M, K), dtype=torch.int32).to(torch.bfloat16)
+    b_cpu = torch.randint(-2, 3, (N, K), dtype=torch.int32).to(torch.bfloat16)
+    a = a_cpu.to(device)
+    b = b_cpu.to(device)
+    d = torch.empty((M, N), device=device, dtype=torch.bfloat16)
+
+    cache_buf = None
+    if flush_l2:
+        cache_buf = torch.empty(256 * 1024 * 1024 // 4, dtype=torch.int32, device=device)
+        cache_buf.view(-1, 4096).sum(dim=1, dtype=cache_buf.dtype)
+        torch.npu.synchronize(device)
+
+    verified = False
+    for idx in range(warmup):
+        kernel(a, b, d, 1.0)
+        if idx == 0:
+            torch.npu.synchronize(device)
+            expected = (a_cpu.float() @ b_cpu.float().T).bfloat16()
+            torch.testing.assert_close(d.cpu(), expected, rtol=1e-2, atol=1e-2)
+            verified = True
+    torch.npu.synchronize(device)
+
+    for _ in range(repeat):
+        if cache_buf is not None:
+            cache_buf.view(-1, 4096).sum(dim=1, dtype=cache_buf.dtype)
+        kernel(a, b, d, 1.0)
+    torch.npu.synchronize(device)
+
+    if not verified:
+        expected = (a_cpu.float() @ b_cpu.float().T).bfloat16()
+        torch.testing.assert_close(d.cpu(), expected, rtol=1e-2, atol=1e-2)
+
+
+def run_simulator_analysis(
+    *,
+    output_dir: Path | None = None,
+    soc_version: str | None = None,
+    warmup: int | None = None,
+    launch_count: int | None = None,
+    aic_metrics: str | None = None,
+    kernel_name: str | None = None,
+    dump: bool = True,
+    core_id: str | None = None,
+) -> Path:
+    """Run `msprof op simulator` on bf16_gemm_nt (4096x4096x512) and report all output file paths."""
+    if shutil.which("msprof") is None:
+        raise RuntimeError("`msprof` CLI not found in PATH")
+
+    out_dir = Path(output_dir or os.environ.get("DEEPGEMM_SIM_OUT_DIR", str(DEFAULT_SIM_OUT_DIR)))
+    if out_dir.resolve() != THIS_DIR.resolve() and out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    sim_warmup = int(os.environ.get("DEEPGEMM_SIM_WARMUP", "0")) if warmup is None else warmup
+    sim_launches = int(os.environ.get("DEEPGEMM_SIM_LAUNCH_COUNT", "1")) if launch_count is None else launch_count
+    sim_metrics = aic_metrics or os.environ.get("DEEPGEMM_SIM_METRICS", "PipeUtilization,ResourceConflictRatio")
+    sim_kernel = kernel_name if kernel_name is not None else os.environ.get("DEEPGEMM_SIM_KERNEL_NAME")
+    sim_core_id = core_id if core_id is not None else os.environ.get("DEEPGEMM_SIM_CORE_ID")
+
+    cmd = build_simulator_command(
+        output_dir=out_dir,
+        soc_version=soc_version,
+        warmup=sim_warmup,
+        launch_count=sim_launches,
+        aic_metrics=sim_metrics,
+        kernel_name=sim_kernel,
+        dump=dump,
+        core_id=sim_core_id,
+    )
+    print(f"\nRunning simulator command:\n  {' '.join(cmd)}")
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"msprof op simulator failed (exit {proc.returncode}):\n"
+            f"CMD: {' '.join(cmd)}\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+        )
+
+    opprof_dirs = sorted(out_dir.rglob("OPPROF_*"))
+    trace_files = sorted(out_dir.rglob("trace.json"))
+    viz_files = sorted(out_dir.rglob("visualize_data.bin"))
+    dump_dirs = sorted(p for p in out_dir.rglob("dump") if p.is_dir())
+    csv_files = sorted(out_dir.rglob("*.csv"))
+
+    if not opprof_dirs and not trace_files and not csv_files:
+        raise RuntimeError(
+            f"msprof op simulator exited 0 but produced NO output files in {out_dir}.\n"
+            f"CMD: {' '.join(cmd)}\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+        )
+
+    print(f"\n=== msprof op simulator output summary ({out_dir}) ===")
+    print(f"  Output root       : {out_dir}")
+    print(f"  OPPROF dir(s)     : {[str(p) for p in opprof_dirs] or 'none found'}")
+    print(f"  Trace JSON        : {[str(p) for p in trace_files] or 'none found'}")
+    print(f"  Insight visualize : {[str(p) for p in viz_files] or 'none found'}")
+    print(f"  Dump dir(s)       : {[str(p) for p in dump_dirs] or 'none found'}")
+    print(f"  CSV report(s)     : {[str(p) for p in csv_files] or 'none found'}")
+    return out_dir
+
+
+def test_bf16_4096x4096x512_mfu_formula_and_command():
+    """Host-side check verifying BF16 peak TFLOPS, MFU math, and `msprof op` CLI."""
+    flops = 2.0 * M * N * K
+    assert flops == 17_179_869_184.0
+    peak = _peak_bf16_tflops(DEFAULT_NUM_CORES, DEFAULT_AIC_CLOCK_MHZ)
+    assert abs(peak - 378.4704) < 1e-3
+    # At 100 us, achieved = 171.80 TFLOPS -> MFU = 171.80 / 378.47 ≈ 45.39%.
+    mfu = _compute_mfu(flops, 100.0, peak)
+    assert abs(mfu - (flops / 100e-6 / 1e12) / peak) < 1e-9
+
+    total_bytes = _bf16_gemm_bytes(M, N, K)
+    assert total_bytes == 41_943_040.0
+    bw_gbps, bwu = _compute_bwu(total_bytes, 100.0, DEFAULT_PEAK_BW_GBPS)
+    assert abs(bw_gbps - (total_bytes / 100e-6 / 1e9)) < 1e-9
+    assert abs(bwu - bw_gbps / DEFAULT_PEAK_BW_GBPS) < 1e-9
+
+    cmd = build_command(output_dir=Path("/tmp/test_bf16_4096x4096x512"))
+    assert cmd[:2] == ["msprof", "op"]
+    assert "--worker" in cmd
+
+    sim_cmd = build_simulator_command(output_dir=Path("/tmp/test_bf16_4096x4096x512_sim"))
+    assert sim_cmd[:3] == ["msprof", "op", "simulator"]
+    assert any(arg.startswith("--soc-version=") for arg in sim_cmd)
+    assert not any(arg.startswith("--kernel-name=") for arg in sim_cmd)
+    assert not any(arg.startswith("--launch-skip-before-match=") for arg in sim_cmd)
+    assert "--dump=on" in sim_cmd
+    assert "--no-flush-l2" in sim_cmd
+
+
+@requires_ascend
+def test_bf16_4096x4096x512_mfu():
+    """Run `msprof op` on bf16_gemm_nt (M=4096, N=4096, K=512) and output its BF16 MFU."""
+    if shutil.which("msprof") is None:
+        msg = "`msprof` CLI not found in PATH"
+        if pytest is not None:
+            pytest.skip(msg)
+        raise unittest.SkipTest(msg)
+
+    warmup = int(os.environ.get("DEEPGEMM_MSPROF_WARMUP", "3"))
+    launch_count = int(os.environ.get("DEEPGEMM_MSPROF_LAUNCH_COUNT", "1"))
+    aic_metrics = os.environ.get("DEEPGEMM_MSPROF_METRICS", "Default")
+    kernel_name = os.environ.get("DEEPGEMM_MSPROF_KERNEL_NAME", "kernel")
+    flush_l2 = os.environ.get("DEEPGEMM_MSPROF_FLUSH_L2", "1") != "0"
+    keep_raw = os.environ.get("DEEPGEMM_MSPROF_KEEP_RAW", "0") == "1"
+    out_dir = Path(os.environ.get("DEEPGEMM_MSPROF_OUT_DIR", str(DEFAULT_MSPROF_OUT_DIR)))
+    if out_dir.resolve() != THIS_DIR.resolve() and out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    device = torch.device("npu", torch.npu.current_device())
+    num_cores = int(os.environ.get("DEEPGEMM_NUM_CORES", str(torch.npu.get_device_properties(device.index).cube_core_num)))
+    cfg = resolve_heuristic_config(num_cores)
+    clock_mhz = _aic_clock_mhz()
+    peak_bf16_tflops = _peak_bf16_tflops(num_cores, clock_mhz)
+    peak_bw_gbps = _peak_bw_gbps()
+    flops = 2.0 * M * N * K
+    total_bytes = _bf16_gemm_bytes(M, N, K)
+
+    cmd = build_command(
+        output_dir=out_dir,
+        warmup=warmup,
+        launch_count=launch_count,
+        aic_metrics=aic_metrics,
+        kernel_name=kernel_name,
+        flush_l2=flush_l2,
+    )
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"msprof op failed (exit {proc.returncode}):\n"
+            f"CMD: {' '.join(cmd)}\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+        )
+
+    metrics = parse_msprof_op_output(out_dir, proc.stdout)
+    tflops = flops / (metrics.duration_us * 1e-6) / 1e12
+    mfu_pct = _compute_mfu(flops, metrics.duration_us, peak_bf16_tflops) * 100.0
+    bw_gbps, bwu = _compute_bwu(total_bytes, metrics.duration_us, peak_bw_gbps)
+    bwu_pct = bwu * 100.0
+    if not keep_raw:
+        shutil.rmtree(out_dir, ignore_errors=True)
+
+    print(
+        f"\n=== bf16_gemm_nt (M={M}, N={N}, K={K}) `msprof op` MFU/BWU Benchmark on {device} "
+        f"(cores={num_cores}, clock={clock_mhz:.0f}MHz, peak_bf16={peak_bf16_tflops:.2f} TFLOPS, "
+        f"peak_bw={peak_bw_gbps:.0f} GB/s) ==="
+    )
+    print(format_strategy(cfg))
+    print(
+        f"\n{'Shape':<14} {'BLOCK (MxNxK)':<14} {'MAD (MxNxK)':<14} {'Cores':>5} | "
+        f"{'Dur (us)':>10} {'TFLOPS':>8} {'MFU%':>7} {'BW(GB/s)':>9} {'BWU%':>7} | "
+        f"{'MAC%':>6} {'Scal%':>6} {'MTE2%':>6} {'FIXP%':>6}"
+    )
+    print("-" * 126)
+    fmt_pct = lambda v: "   N/A" if v is None else f"{v * 100:>5.1f}%"
+    print(
+        f"{f'{M}x{N}x{K}':<14} {f'{cfg.block_m}x{cfg.block_n}x{cfg.block_k}':<14} "
+        f"{f'{cfg.mad_m}x{cfg.mad_n}x{cfg.mad_k}':<14} {cfg.num_blocks:>5} | "
+        f"{metrics.duration_us:>10.2f} {tflops:>8.2f} {mfu_pct:>6.2f}% {bw_gbps:>9.2f} {bwu_pct:>6.2f}% | "
+        f"{fmt_pct(metrics.aic_mac_ratio)} {fmt_pct(metrics.aic_scalar_ratio)} "
+        f"{fmt_pct(metrics.aic_mte2_ratio)} {fmt_pct(metrics.aic_fixpipe_ratio)}"
+    )
+
+
+@requires_ascend
+def test_bf16_4096x4096x512_simulator():
+    """Run `msprof op simulator` on bf16_gemm_nt (M=4096, N=4096, K=512) and keep output files."""
+    if shutil.which("msprof") is None:
+        msg = "`msprof` CLI not found in PATH"
+        if pytest is not None:
+            pytest.skip(msg)
+        raise unittest.SkipTest(msg)
+
+    out_dir = run_simulator_analysis()
+    assert out_dir.exists()
+
+
+def _parse_cli_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="bf16_gemm_nt 4096x4096x512 msprof op MFU benchmark")
+    parser.add_argument("--worker", action="store_true")
+    parser.add_argument("--warmup", type=int, default=3)
+    parser.add_argument("--repeat", type=int, default=1)
+    parser.add_argument("--no-flush-l2", action="store_true")
+    return parser.parse_args(argv)
+
+
+if __name__ == "__main__":
+    if "--worker" in sys.argv:
+        cli = _parse_cli_args(sys.argv[1:])
+        run_worker(warmup=cli.warmup, repeat=cli.repeat, flush_l2=not cli.no_flush_l2)
+    elif pytest is not None:
+        raise SystemExit(pytest.main([__file__, "-s", *sys.argv[1:]]))
+    else:
+        class _Runner(unittest.TestCase):
+            def test_formula_and_command(self):
+                test_bf16_4096x4096x512_mfu_formula_and_command()
+
+            def test_mfu(self):
+                test_bf16_4096x4096x512_mfu()
+
+            def test_simulator(self):
+                test_bf16_4096x4096x512_simulator()
+
+        unittest.main()

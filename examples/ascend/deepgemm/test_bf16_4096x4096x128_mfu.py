@@ -54,8 +54,10 @@ M = 4096
 N = 4096
 K = 128
 
-# Ascend 950PR BF16 peak throughput constant (matching _heuristics.pyx get_hw_desc).
+# Ascend 950PR BF16 peak throughput & memory bandwidth constants.
+# Peak HBM bandwidth on Ascend 950PR: 1.6 TB/s = 1600 GB/s (override via DEEPGEMM_PEAK_BW_GBPS).
 BF16_FLOPS_PER_CYCLE = 8192
+DEFAULT_PEAK_BW_GBPS = 1600.0
 DEFAULT_SIM_SOC = "Ascend950PR_9579"
 DEFAULT_MSPROF_OUT_DIR = THIS_DIR / "msprof_op_bf16_4096x4096x128"
 DEFAULT_SIM_OUT_DIR = THIS_DIR / "msprof_op_sim_bf16_4096x4096x128"
@@ -66,9 +68,24 @@ def _peak_bf16_tflops(num_cores: int, clock_mhz: float | None = None) -> float:
     return num_cores * BF16_FLOPS_PER_CYCLE * clk * 1e6 / 1e12
 
 
+def _peak_bw_gbps() -> float:
+    return float(os.environ.get("DEEPGEMM_PEAK_BW_GBPS", str(DEFAULT_PEAK_BW_GBPS)))
+
+
 def _compute_mfu(flops: float, latency_us: float, peak_tflops: float) -> float:
     achieved_tflops = flops / (latency_us * 1e-6) / 1e12
     return achieved_tflops / peak_tflops
+
+
+def _bf16_gemm_bytes(m: int, n: int, k: int) -> float:
+    """Minimum algorithmic GM traffic in bytes for C[M,N] = A[M,K] @ B[N,K]^T in BF16 (2 B/elem)."""
+    return float((m * k + n * k + m * n) * 2)
+
+
+def _compute_bwu(total_bytes: float, latency_us: float, peak_bw_gbps: float) -> tuple[float, float]:
+    """Return (achieved_bw_gbps, bwu_ratio) using decimal GB/s (1 TB/s = 1000 GB/s)."""
+    achieved_bw_gbps = total_bytes / (latency_us * 1e-6) / 1e9
+    return achieved_bw_gbps, achieved_bw_gbps / peak_bw_gbps
 
 
 def resolve_heuristic_config(num_cores: int = DEFAULT_NUM_CORES, *, direct_store: bool = True):
@@ -311,6 +328,12 @@ def test_bf16_4096x4096x128_mfu_formula_and_command():
     mfu = _compute_mfu(flops, 100.0, peak)
     assert abs(mfu - (flops / 100e-6 / 1e12) / peak) < 1e-9
 
+    total_bytes = _bf16_gemm_bytes(M, N, K)
+    assert total_bytes == 35_651_584.0
+    bw_gbps, bwu = _compute_bwu(total_bytes, 100.0, DEFAULT_PEAK_BW_GBPS)
+    assert abs(bw_gbps - (total_bytes / 100e-6 / 1e9)) < 1e-9
+    assert abs(bwu - bw_gbps / DEFAULT_PEAK_BW_GBPS) < 1e-9
+
     cmd = build_command(output_dir=Path("/tmp/test_bf16_4096x4096x128"))
     assert cmd[:2] == ["msprof", "op"]
     assert "--worker" in cmd
@@ -349,7 +372,9 @@ def test_bf16_4096x4096x128_mfu():
     cfg = resolve_heuristic_config(num_cores)
     clock_mhz = _aic_clock_mhz()
     peak_bf16_tflops = _peak_bf16_tflops(num_cores, clock_mhz)
+    peak_bw_gbps = _peak_bw_gbps()
     flops = 2.0 * M * N * K
+    total_bytes = _bf16_gemm_bytes(M, N, K)
 
     cmd = build_command(
         output_dir=out_dir,
@@ -369,25 +394,28 @@ def test_bf16_4096x4096x128_mfu():
     metrics = parse_msprof_op_output(out_dir, proc.stdout)
     tflops = flops / (metrics.duration_us * 1e-6) / 1e12
     mfu_pct = _compute_mfu(flops, metrics.duration_us, peak_bf16_tflops) * 100.0
+    bw_gbps, bwu = _compute_bwu(total_bytes, metrics.duration_us, peak_bw_gbps)
+    bwu_pct = bwu * 100.0
     if not keep_raw:
         shutil.rmtree(out_dir, ignore_errors=True)
 
     print(
-        f"\n=== bf16_gemm_nt (M={M}, N={N}, K={K}) `msprof op` MFU Benchmark on {device} "
-        f"(cores={num_cores}, clock={clock_mhz:.0f}MHz, peak_bf16={peak_bf16_tflops:.2f} TFLOPS) ==="
+        f"\n=== bf16_gemm_nt (M={M}, N={N}, K={K}) `msprof op` MFU/BWU Benchmark on {device} "
+        f"(cores={num_cores}, clock={clock_mhz:.0f}MHz, peak_bf16={peak_bf16_tflops:.2f} TFLOPS, "
+        f"peak_bw={peak_bw_gbps:.0f} GB/s) ==="
     )
     print(format_strategy(cfg))
     print(
         f"\n{'Shape':<14} {'BLOCK (MxNxK)':<14} {'MAD (MxNxK)':<14} {'Cores':>5} | "
-        f"{'Dur (us)':>10} {'TFLOPS':>8} {'MFU%':>7} | "
+        f"{'Dur (us)':>10} {'TFLOPS':>8} {'MFU%':>7} {'BW(GB/s)':>9} {'BWU%':>7} | "
         f"{'MAC%':>6} {'Scal%':>6} {'MTE2%':>6} {'FIXP%':>6}"
     )
-    print("-" * 108)
+    print("-" * 126)
     fmt_pct = lambda v: "   N/A" if v is None else f"{v * 100:>5.1f}%"
     print(
         f"{f'{M}x{N}x{K}':<14} {f'{cfg.block_m}x{cfg.block_n}x{cfg.block_k}':<14} "
         f"{f'{cfg.mad_m}x{cfg.mad_n}x{cfg.mad_k}':<14} {cfg.num_blocks:>5} | "
-        f"{metrics.duration_us:>10.2f} {tflops:>8.2f} {mfu_pct:>6.2f}% | "
+        f"{metrics.duration_us:>10.2f} {tflops:>8.2f} {mfu_pct:>6.2f}% {bw_gbps:>9.2f} {bwu_pct:>6.2f}% | "
         f"{fmt_pct(metrics.aic_mac_ratio)} {fmt_pct(metrics.aic_scalar_ratio)} "
         f"{fmt_pct(metrics.aic_mte2_ratio)} {fmt_pct(metrics.aic_fixpipe_ratio)}"
     )
