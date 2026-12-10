@@ -208,6 +208,7 @@ def build_col0_bf16_gemm(m, n, k, config):
                     }
                 )
 
+                epilogue_idx = T.alloc_var("int32", init=0)
                 T.set_mmad_direction("n")
                 scheduler.init(block_idx)
                 while scheduler.valid():
@@ -229,18 +230,21 @@ def build_col0_bf16_gemm(m, n, k, config):
                                     n_mad_idx = n_mad_tile_idx * MAD_N
                                     if n_mad_idx < actual_n:
                                         eff_mad_n = clamp(actual_n - n_mad_idx, 0, MAD_N)
-                                        T.copy(
-                                            l0c[m_mad_tile_idx, n_mad_tile_idx, 0:eff_mad_m, 0:eff_mad_n],
-                                            epilogue_ub[0:eff_mad_m, 0:eff_mad_n],
-                                            unit_flag_ctrl=3,
-                                        )
-                                        if sid == 0 and n_idx + n_mad_idx == 0:
-                                            T.assume_no_conflict(gm_d)
-                                            T.copy(
-                                                epilogue_ub[0:eff_mad_m, 0:1],
-                                                gm_d[m_idx + m_mad_idx : m_idx + m_mad_idx + eff_mad_m, 0:1],
-                                                l2_cache_ctrl=config.l2_ctrl_store_cd,
-                                            )
+                                        if sid == (epilogue_idx & 1):
+                                            for _ in T.serial(1):
+                                                T.assume_no_conflict(gm_d)
+                                                T.copy(
+                                                    l0c[m_mad_tile_idx, n_mad_tile_idx, 0:eff_mad_m, 0:eff_mad_n],
+                                                    epilogue_ub[0:eff_mad_m, 0:eff_mad_n],
+                                                    unit_flag_ctrl=3,
+                                                )
+                                                if n_idx + n_mad_idx == 0:
+                                                    T.copy(
+                                                        epilogue_ub[0:eff_mad_m, 0:1],
+                                                        gm_d[m_idx + m_mad_idx : m_idx + m_mad_idx + eff_mad_m, 0:1],
+                                                        l2_cache_ctrl=config.l2_ctrl_store_cd,
+                                                    )
+                                        epilogue_idx += 1
                     scheduler.next_block()
 
         return kernel
