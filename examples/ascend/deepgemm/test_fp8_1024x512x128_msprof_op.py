@@ -106,19 +106,21 @@ def format_strategy(cfg, label: str = "default") -> str:
     mad_k_steps = _ceil_div(min(K, cfg.block_k), cfg.mad_k)
     total_tiles = m_tiles * n_tiles
     waves = _ceil_div(total_tiles, cfg.num_blocks)
-    return "\n".join(
-        [
-            f"Strategy [{label}] for fp8_gemm_nt (M={M}, N={N}, K={K}, cd_dtype=bfloat16, cores={cfg.num_blocks}):",
-            f"  Tiling         : BLOCK={cfg.block_m}x{cfg.block_n}x{cfg.block_k}, MAD={cfg.mad_m}x{cfg.mad_n}x{cfg.mad_k}",
-            f"  Tile grid      : {m_tiles}x{n_tiles}={total_tiles} tiles ({waves} wave on {cfg.num_blocks} cores), "
-            f"k_blocks={k_blocks}, mad_k_steps={mad_k_steps}",
-            f"  Multibuffering : L1={cfg.num_l1_stages}, L1_SF={cfg.num_l1_sf_stages} (sf_k_blocks={cfg.sf_k_blocks}), "
-            f"L0A/L0B={cfg.num_l0_stages}, L0C=1, UB={cfg.num_epilogue_stages}",
-            f"  L2 & Epilogue  : l2_ctrl=(A:{cfg.l2_ctrl_a}, B:{cfg.l2_ctrl_b}, CD:{cfg.l2_ctrl_store_cd}), "
-            f"direct_store={cfg.direct_store}, dual_aiv_dequant={cfg.dual_aiv_dequant}",
-            f"  Residency      : resident_a={cfg.resident_a}, resident_b={cfg.resident_b}, resident_sf={cfg.resident_sf}",
-        ]
-    )
+    lines = [
+        f"Strategy [{label}] for fp8_gemm_nt (M={M}, N={N}, K={K}, cd_dtype=bfloat16, cores={cfg.num_blocks}):",
+        f"  Tiling         : BLOCK={cfg.block_m}x{cfg.block_n}x{cfg.block_k}, MAD={cfg.mad_m}x{cfg.mad_n}x{cfg.mad_k}",
+        f"  Tile grid      : {m_tiles}x{n_tiles}={total_tiles} tiles ({waves} wave on {cfg.num_blocks} cores), "
+        f"k_blocks={k_blocks}, mad_k_steps={mad_k_steps}",
+        f"  Multibuffering : L1={cfg.num_l1_stages}, L1_SF={cfg.num_l1_sf_stages} (sf_k_blocks={cfg.sf_k_blocks}), "
+        f"L0A/L0B={cfg.num_l0_stages}, L0C=1, UB={cfg.num_epilogue_stages}",
+        f"  L2 control     : l2_ctrl=(A:{cfg.l2_ctrl_a}, B:{cfg.l2_ctrl_b}, CD:{cfg.l2_ctrl_store_cd})",
+    ]
+    if hasattr(cfg, "direct_store"):
+        lines.append(
+            f"  Epilogue/Res   : direct_store={cfg.direct_store}, dual_aiv_dequant={cfg.dual_aiv_dequant}, "
+            f"resident=(A:{cfg.resident_a}, B:{cfg.resident_b}, SF:{cfg.resident_sf})"
+        )
+    return "\n".join(lines)
 
 
 def build_command(
