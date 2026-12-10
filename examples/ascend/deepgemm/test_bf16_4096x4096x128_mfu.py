@@ -240,10 +240,11 @@ def run_worker(*, warmup: int = 3, repeat: int = 1, flush_l2: bool = True) -> No
         cache_buf.view(-1, 4096).sum(dim=1, dtype=cache_buf.dtype)
         torch.npu.synchronize(device)
 
+    verify = os.environ.get("DEEPGEMM_VERIFY", "1") != "0"
     verified = False
     for idx in range(warmup):
         kernel(a, b, d, 1.0)
-        if idx == 0:
+        if verify and idx == 0:
             torch.npu.synchronize(device)
             expected = (a_cpu.float() @ b_cpu.float().T).to(torch.float8_e4m3fn).float()
             # float8_e4m3fn has 3 mantissa bits (1 ULP = 12.5%), so allow 1-ULP rounding difference.
@@ -257,7 +258,7 @@ def run_worker(*, warmup: int = 3, repeat: int = 1, flush_l2: bool = True) -> No
         kernel(a, b, d, 1.0)
     torch.npu.synchronize(device)
 
-    if not verified:
+    if verify and not verified:
         expected = (a_cpu.float() @ b_cpu.float().T).to(torch.float8_e4m3fn).float()
         torch.testing.assert_close(d.cpu().float(), expected, rtol=0.15, atol=1.0)
 
