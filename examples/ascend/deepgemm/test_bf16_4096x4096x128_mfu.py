@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 import torch
@@ -70,9 +71,9 @@ def _compute_mfu(flops: float, latency_us: float, peak_tflops: float) -> float:
     return achieved_tflops / peak_tflops
 
 
-def resolve_heuristic_config(num_cores: int = DEFAULT_NUM_CORES):
+def resolve_heuristic_config(num_cores: int = DEFAULT_NUM_CORES, *, direct_store: bool = True):
     """Query `select_gemm_config` (`_heuristics.pyx`) for bf16_gemm_nt (4096x4096x128)."""
-    from examples.ascend.deepgemm.config import GemmDesc, GemmType, Major, select_gemm_config
+    from examples.ascend.deepgemm.config import GemmDesc, GemmType, Major, execution_config, select_gemm_config
 
     desc = GemmDesc(
         m=M,
@@ -91,7 +92,8 @@ def resolve_heuristic_config(num_cores: int = DEFAULT_NUM_CORES):
         outer_stride_a=K,
         outer_stride_b=K,
     )
-    return select_gemm_config(desc)
+    cfg = execution_config(desc, select_gemm_config(desc))
+    return replace(cfg, direct_store=direct_store)
 
 
 def format_strategy(cfg) -> str:
@@ -105,7 +107,8 @@ def format_strategy(cfg) -> str:
             f"  Tiling         : BLOCK={cfg.block_m}x{cfg.block_n}x{cfg.block_k}, MAD={cfg.mad_m}x{cfg.mad_n}x{cfg.mad_k}",
             f"  Tile grid      : {m_tiles}x{n_tiles}={total_tiles} tiles ({waves} waves on {cfg.num_blocks} cores)",
             f"  Multibuffering : L1={cfg.num_l1_stages}, L0A/L0B={cfg.num_l0_stages}, L0C=1, UB={cfg.num_epilogue_stages}",
-            f"  L2 control     : l2_ctrl=(A:{cfg.l2_ctrl_a}, B:{cfg.l2_ctrl_b}, CD:{cfg.l2_ctrl_store_cd})",
+            f"  L2 & Epilogue  : l2_ctrl=(A:{cfg.l2_ctrl_a}, B:{cfg.l2_ctrl_b}, CD:{cfg.l2_ctrl_store_cd}), "
+            f"direct_store={cfg.direct_store}",
         ]
     )
 
@@ -188,10 +191,16 @@ def build_simulator_command(
 
 
 def run_worker(*, warmup: int = 3, repeat: int = 1, flush_l2: bool = True) -> None:
-    """Compile and execute bf16_gemm_nt (4096x4096x128) inside `msprof op` / `msprof op simulator`."""
-    from examples.ascend.deepgemm import api
+    """Compile and execute direct L0C->GM bf16_gemm_nt (4096x4096x128) inside `msprof op` / `msprof op simulator`."""
+    from examples.ascend.deepgemm.config import GemmType, Major
+    from examples.ascend.deepgemm.kernels import build_bf16_gemm
 
     device = torch.device("npu", torch.npu.current_device())
+    num_cores = int(os.environ.get("DEEPGEMM_NUM_CORES", str(torch.npu.get_device_properties(device.index).cube_core_num)))
+    cfg = resolve_heuristic_config(num_cores, direct_store=True)
+    # Match dense bf16_gemm_nt default (`compiled_dims="nk"`): dynamic M, static N & K, with direct L0C->GM store.
+    kernel = build_bf16_gemm(None, N, K, Major.K, Major.K, "bfloat16", False, cfg, "identity", GemmType.Normal)
+
     # Prepare inputs on CPU and H2D-copy so no extra NPU init/cast kernels pollute simulator capture.
     a_cpu = torch.randint(-2, 3, (M, K), dtype=torch.int32).to(torch.bfloat16)
     b_cpu = torch.randint(-2, 3, (N, K), dtype=torch.int32).to(torch.bfloat16)
@@ -207,7 +216,7 @@ def run_worker(*, warmup: int = 3, repeat: int = 1, flush_l2: bool = True) -> No
 
     verified = False
     for idx in range(warmup):
-        api.bf16_gemm_nt(a, b, d)
+        kernel(a, b, d, 1.0)
         if idx == 0:
             torch.npu.synchronize(device)
             expected = (a_cpu.float() @ b_cpu.float().T).bfloat16()
@@ -218,7 +227,7 @@ def run_worker(*, warmup: int = 3, repeat: int = 1, flush_l2: bool = True) -> No
     for _ in range(repeat):
         if cache_buf is not None:
             cache_buf.view(-1, 4096).sum(dim=1, dtype=cache_buf.dtype)
-        api.bf16_gemm_nt(a, b, d)
+        kernel(a, b, d, 1.0)
     torch.npu.synchronize(device)
 
     if not verified:
