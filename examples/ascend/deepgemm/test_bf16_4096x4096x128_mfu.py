@@ -56,6 +56,8 @@ K = 128
 # Ascend 950PR BF16 peak throughput constant (matching _heuristics.pyx get_hw_desc).
 BF16_FLOPS_PER_CYCLE = 8192
 DEFAULT_SIM_SOC = "Ascend950PR_9579"
+DEFAULT_MSPROF_OUT_DIR = THIS_DIR / "msprof_op_bf16_4096x4096x128"
+DEFAULT_SIM_OUT_DIR = THIS_DIR / "msprof_op_sim_bf16_4096x4096x128"
 
 
 def _peak_bf16_tflops(num_cores: int, clock_mhz: float | None = None) -> float:
@@ -234,8 +236,8 @@ def run_simulator_analysis(
     if shutil.which("msprof") is None:
         raise RuntimeError("`msprof` CLI not found in PATH")
 
-    out_dir = Path(output_dir or os.environ.get("DEEPGEMM_SIM_OUT_DIR", "/tmp/msprof_op_sim_bf16_4096x4096x128"))
-    if out_dir.exists():
+    out_dir = Path(output_dir or os.environ.get("DEEPGEMM_SIM_OUT_DIR", str(DEFAULT_SIM_OUT_DIR)))
+    if out_dir.resolve() != THIS_DIR.resolve() and out_dir.exists():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -315,8 +317,8 @@ def test_bf16_4096x4096x128_mfu():
     kernel_name = os.environ.get("DEEPGEMM_MSPROF_KERNEL_NAME", "kernel")
     flush_l2 = os.environ.get("DEEPGEMM_MSPROF_FLUSH_L2", "1") != "0"
     keep_raw = os.environ.get("DEEPGEMM_MSPROF_KEEP_RAW", "0") == "1"
-    out_dir = Path(os.environ.get("DEEPGEMM_MSPROF_OUT_DIR", "/tmp/msprof_op_bf16_4096x4096x128"))
-    if out_dir.exists():
+    out_dir = Path(os.environ.get("DEEPGEMM_MSPROF_OUT_DIR", str(DEFAULT_MSPROF_OUT_DIR)))
+    if out_dir.resolve() != THIS_DIR.resolve() and out_dir.exists():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
