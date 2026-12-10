@@ -150,7 +150,7 @@ def build_simulator_command(
     warmup: int = 0,
     launch_count: int = 1,
     aic_metrics: str = "PipeUtilization,ResourceConflictRatio",
-    kernel_name: str = "kernel",
+    kernel_name: str | None = None,
     dump: bool = True,
     core_id: str | None = None,
     python_exe: str | None = None,
@@ -161,13 +161,15 @@ def build_simulator_command(
         "op",
         "simulator",
         f"--soc-version={soc}",
-        f"--kernel-name={kernel_name}",
         f"--launch-count={launch_count}",
-        f"--launch-skip-before-match={warmup}",
         f"--aic-metrics={aic_metrics}",
         f"--dump={'on' if dump else 'off'}",
         f"--output={output_dir}",
     ]
+    if kernel_name:
+        cmd.append(f"--kernel-name={kernel_name}")
+    if warmup > 0:
+        cmd.append(f"--launch-skip-before-match={warmup}")
     if core_id is not None:
         cmd.append(f"--core-id={core_id}")
     cmd.extend(
@@ -190,8 +192,11 @@ def run_worker(*, warmup: int = 3, repeat: int = 1, flush_l2: bool = True) -> No
     from examples.ascend.deepgemm import api
 
     device = torch.device("npu", torch.npu.current_device())
-    a = torch.randint(-2, 3, (M, K), device=device, dtype=torch.int32).to(torch.bfloat16)
-    b = torch.randint(-2, 3, (N, K), device=device, dtype=torch.int32).to(torch.bfloat16)
+    # Prepare inputs on CPU and H2D-copy so no extra NPU init/cast kernels pollute simulator capture.
+    a_cpu = torch.randint(-2, 3, (M, K), dtype=torch.int32).to(torch.bfloat16)
+    b_cpu = torch.randint(-2, 3, (N, K), dtype=torch.int32).to(torch.bfloat16)
+    a = a_cpu.to(device)
+    b = b_cpu.to(device)
     d = torch.empty((M, N), device=device, dtype=torch.bfloat16)
 
     cache_buf = None
@@ -205,7 +210,7 @@ def run_worker(*, warmup: int = 3, repeat: int = 1, flush_l2: bool = True) -> No
         api.bf16_gemm_nt(a, b, d)
         if idx == 0:
             torch.npu.synchronize(device)
-            expected = (a.float().cpu() @ b.float().cpu().T).bfloat16()
+            expected = (a_cpu.float() @ b_cpu.float().T).bfloat16()
             torch.testing.assert_close(d.cpu(), expected, rtol=1e-2, atol=1e-2)
             verified = True
     torch.npu.synchronize(device)
@@ -217,7 +222,7 @@ def run_worker(*, warmup: int = 3, repeat: int = 1, flush_l2: bool = True) -> No
     torch.npu.synchronize(device)
 
     if not verified:
-        expected = (a.float().cpu() @ b.float().cpu().T).bfloat16()
+        expected = (a_cpu.float() @ b_cpu.float().T).bfloat16()
         torch.testing.assert_close(d.cpu(), expected, rtol=1e-2, atol=1e-2)
 
 
@@ -244,7 +249,7 @@ def run_simulator_analysis(
     sim_warmup = int(os.environ.get("DEEPGEMM_SIM_WARMUP", "0")) if warmup is None else warmup
     sim_launches = int(os.environ.get("DEEPGEMM_SIM_LAUNCH_COUNT", "1")) if launch_count is None else launch_count
     sim_metrics = aic_metrics or os.environ.get("DEEPGEMM_SIM_METRICS", "PipeUtilization,ResourceConflictRatio")
-    sim_kernel = kernel_name or os.environ.get("DEEPGEMM_SIM_KERNEL_NAME", "kernel")
+    sim_kernel = kernel_name if kernel_name is not None else os.environ.get("DEEPGEMM_SIM_KERNEL_NAME")
     sim_core_id = core_id if core_id is not None else os.environ.get("DEEPGEMM_SIM_CORE_ID")
 
     cmd = build_simulator_command(
@@ -270,6 +275,12 @@ def run_simulator_analysis(
     viz_files = sorted(out_dir.rglob("visualize_data.bin"))
     dump_dirs = sorted(p for p in out_dir.rglob("dump") if p.is_dir())
     csv_files = sorted(out_dir.rglob("*.csv"))
+
+    if not opprof_dirs and not trace_files and not csv_files:
+        raise RuntimeError(
+            f"msprof op simulator exited 0 but produced NO output files in {out_dir}.\n"
+            f"CMD: {' '.join(cmd)}\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+        )
 
     print(f"\n=== msprof op simulator output summary ({out_dir}) ===")
     print(f"  Output root       : {out_dir}")
@@ -298,6 +309,8 @@ def test_bf16_4096x4096x128_mfu_formula_and_command():
     sim_cmd = build_simulator_command(output_dir=Path("/tmp/test_bf16_4096x4096x128_sim"))
     assert sim_cmd[:3] == ["msprof", "op", "simulator"]
     assert any(arg.startswith("--soc-version=") for arg in sim_cmd)
+    assert not any(arg.startswith("--kernel-name=") for arg in sim_cmd)
+    assert not any(arg.startswith("--launch-skip-before-match=") for arg in sim_cmd)
     assert "--dump=on" in sim_cmd
     assert "--no-flush-l2" in sim_cmd
 
