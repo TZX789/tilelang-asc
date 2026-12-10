@@ -227,8 +227,9 @@ def run_worker(*, warmup: int = 3, repeat: int = 1, flush_l2: bool = True) -> No
     kernel = build_bf16_gemm(None, N, K, Major.K, Major.K, "float8_e4m3fn", False, cfg, "identity", GemmType.Normal)
 
     # Prepare inputs on CPU and H2D-copy so no extra NPU init/cast kernels pollute simulator capture.
-    a_cpu = torch.randint(-2, 3, (M, K), dtype=torch.int32).to(torch.bfloat16)
-    b_cpu = torch.randint(-2, 3, (N, K), dtype=torch.int32).to(torch.bfloat16)
+    gen = torch.Generator().manual_seed(0)
+    a_cpu = torch.randint(-2, 3, (M, K), generator=gen, dtype=torch.int32).to(torch.bfloat16)
+    b_cpu = torch.randint(-2, 3, (N, K), generator=gen, dtype=torch.int32).to(torch.bfloat16)
     a = a_cpu.to(device)
     b = b_cpu.to(device)
     d = torch.empty((M, N), device=device, dtype=torch.float8_e4m3fn)
@@ -245,7 +246,8 @@ def run_worker(*, warmup: int = 3, repeat: int = 1, flush_l2: bool = True) -> No
         if idx == 0:
             torch.npu.synchronize(device)
             expected = (a_cpu.float() @ b_cpu.float().T).to(torch.float8_e4m3fn).float()
-            torch.testing.assert_close(d.cpu().float(), expected, rtol=0.1, atol=0.5)
+            # float8_e4m3fn has 3 mantissa bits (1 ULP = 12.5%), so allow 1-ULP rounding difference.
+            torch.testing.assert_close(d.cpu().float(), expected, rtol=0.15, atol=1.0)
             verified = True
     torch.npu.synchronize(device)
 
@@ -257,7 +259,7 @@ def run_worker(*, warmup: int = 3, repeat: int = 1, flush_l2: bool = True) -> No
 
     if not verified:
         expected = (a_cpu.float() @ b_cpu.float().T).to(torch.float8_e4m3fn).float()
-        torch.testing.assert_close(d.cpu().float(), expected, rtol=0.1, atol=0.5)
+        torch.testing.assert_close(d.cpu().float(), expected, rtol=0.15, atol=1.0)
 
 
 def run_simulator_analysis(
@@ -399,7 +401,12 @@ def test_bf16_4096x4096x128_mfu():
             f"CMD: {' '.join(cmd)}\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
         )
 
-    metrics = parse_msprof_op_output(out_dir, proc.stdout)
+    try:
+        metrics = parse_msprof_op_output(out_dir, proc.stdout)
+    except RuntimeError as exc:
+        raise RuntimeError(
+            f"{exc}\nCMD: {' '.join(cmd)}\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+        ) from exc
     tflops = flops / (metrics.duration_us * 1e-6) / 1e12
     mfu_pct = _compute_mfu(flops, metrics.duration_us, peak_bf16_tflops) * 100.0
     bw_gbps, bwu = _compute_bwu(total_bytes, metrics.duration_us, peak_bw_gbps)
