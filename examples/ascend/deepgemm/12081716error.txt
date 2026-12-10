@@ -1,135 +1,117 @@
+root@44c49407f708:/home/x00933219/tilelang-tzx/tilelang-asc# python examples/ascend/deepgemm/test_fp8_1024x512x128_msprof_op.py -k test_fp8_1024x512x128_bk128_l1x2_compare_msprof_op
+grep: write error: Broken pipe
+Loading tilelang libs from dev root: /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/m-grouped-gemm/repos/operator/build
+================================================================================================================================== test session starts ==================================================================================================================================
+platform linux -- Python 3.12.14, pytest-9.1.1, pluggy-1.6.0
+rootdir: /home/x00933219/tilelang-tzx/tilelang-asc/examples
+configfile: pytest.ini
+plugins: durations-1.9.0, xdist-3.8.0, timeout-2.5.0, platformdirs-4.12.4, anyio-4.15.1
+collected 3 items / 2 deselected / 1 selected                                                                                                                                                                                                                                           
+
+examples/ascend/deepgemm/test_fp8_1024x512x128_msprof_op.py 
+=== fp8_gemm_nt (M=1024, N=512, K=128) `msprof op` Comparison on npu:0 (cores=28, clock=1650MHz, peak_fp8=756.94 TFLOPS) ===
+F
+
 ======================================================================================================================================= FAILURES ========================================================================================================================================
-___________________________________________________________________________________________________________________________ test_m_grouped_fp8_nt_perf_msprof ___________________________________________________________________________________________________________________________
+__________________________________________________________________________________________________________________ test_fp8_1024x512x128_bk128_l1x2_compare_msprof_op ___________________________________________________________________________________________________________________
 
     @requires_ascend
-    def test_m_grouped_fp8_nt_perf_msprof():
-        """Benchmark m_grouped_fp8_gemm_nt_contiguous across T values using msprof."""
-        if os.environ.get("TILELANG_DEFAULT_TARGET") == "pto":
+    def test_fp8_1024x512x128_bk128_l1x2_compare_msprof_op():
+        """Compare block_k=128 + doubled L1 stages (L1=8) vs default heuristic (block_k=256, L1=4)."""
+        if shutil.which("msprof") is None:
+            msg = "`msprof` CLI not found in PATH"
             if pytest is not None:
-                pytest.skip("PTO L0C->UB MTE does not support quant_pre != 0 yet")
-            raise unittest.SkipTest("PTO L0C->UB MTE does not support quant_pre != 0 yet")
+                pytest.skip(msg)
+            raise unittest.SkipTest(msg)
+    
+        warmup = int(os.environ.get("DEEPGEMM_MSPROF_WARMUP", "3"))
+        launch_count = int(os.environ.get("DEEPGEMM_MSPROF_LAUNCH_COUNT", "1"))
+        aic_metrics = os.environ.get("DEEPGEMM_MSPROF_METRICS", "Default")
+        kernel_name = os.environ.get("DEEPGEMM_MSPROF_KERNEL_NAME", "kernel")
+        flush_l2 = os.environ.get("DEEPGEMM_MSPROF_FLUSH_L2", "1") != "0"
+        keep_raw = os.environ.get("DEEPGEMM_MSPROF_KEEP_RAW", "0") == "1"
+        out_root = Path(os.environ.get("DEEPGEMM_MSPROF_OUT_DIR", "/tmp/msprof_op_fp8_1024x512x128_compare"))
+        out_root.mkdir(parents=True, exist_ok=True)
     
         device = torch.device("npu", torch.npu.current_device())
-        num_cores = int(torch.npu.get_device_properties(device.index).cube_core_num)
+        num_cores = int(os.environ.get("DEEPGEMM_NUM_CORES", str(torch.npu.get_device_properties(device.index).cube_core_num)))
         clock_mhz = _aic_clock_mhz()
         peak_fp8_tflops = _peak_fp8_tflops(num_cores, clock_mhz)
-        num_samples = int(os.environ.get("DEEPGEMM_PERF_SAMPLES", "3"))
-        sf_k_pairs = _ceil_div(K, 64)
     
-        # Pre-packed MN-major int16 unit scales (0x7F7F = two UE8M0 exponents of 127)
-        # bypass transform_sf so msprof isolates the FP8 GEMM kernel latency.
-        b_data = (
-            torch.randint(-2, 3, (NUM_GROUPS, N, K), device=device, dtype=torch.float32)
-            .to(torch.float8_e4m3fn)
+        rows = [
+            _profile_variant(
+                variant,
+                case_dir=out_root / variant,
+                num_cores=num_cores,
+                peak_fp8_tflops=peak_fp8_tflops,
+                warmup=warmup,
+                launch_count=launch_count,
+                aic_metrics=aic_metrics,
+                kernel_name=kernel_name,
+                flush_l2=flush_l2,
+                keep_raw=keep_raw,
+            )
+            for variant in ("bk128_l1x2", "default")
+        ]
+    
+        print(
+            f"\n=== fp8_gemm_nt (M={M}, N={N}, K={K}) `msprof op` Comparison on {device} "
+            f"(cores={num_cores}, clock={clock_mhz:.0f}MHz, peak_fp8={peak_fp8_tflops:.2f} TFLOPS) ==="
         )
-        sfb = torch.full((NUM_GROUPS, sf_k_pairs, N), 0x7F7F, dtype=torch.int16, device=device).transpose(-2, -1)
-    
-        rows = []
-        for t in T_VALUES:
-            logical_m, physical_m, group_ends = _group_geometry(t)
-            logical_flops = 2.0 * logical_m * N * K
-    
-            a_data = torch.zeros((physical_m, K), device=device, dtype=torch.float8_e4m3fn)
-            start = 0
-            for end in group_ends:
-                if end > start:
-                    a_data[start:end] = (
-                        torch.randint(-2, 3, (end - start, K), device=device, dtype=torch.float32)
-                        .to(torch.float8_e4m3fn)
-                    )
-                start = _align_up(end, MK_ALIGNMENT)
-    
-            sfa = torch.full((sf_k_pairs, physical_m), 0x7F7F, dtype=torch.int16, device=device).T
-            d = torch.empty((physical_m, N), device=device, dtype=torch.bfloat16)
-            grouped_layout = torch.tensor(group_ends, device=device, dtype=torch.int32)
-    
-            def run():
-                api.m_grouped_fp8_gemm_nt_contiguous(
-                    (a_data, sfa),
-                    (b_data, sfb),
-                    d,
-                    grouped_layout,
-                    use_psum_layout=True,
-                    expected_m_for_psum_layout=max(1, logical_m // NUM_GROUPS),
-                )
-    
-            # Warm / compile and spot-check numerical correctness before timing.
-            run()
-            torch.npu.synchronize(device)
->           _spot_check_correctness(a_data, b_data, d, group_ends)
+        for variant, cfg, *_ in rows:
+>           print(format_strategy(cfg, variant))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-examples/ascend/deepgemm/test_m_grouped_fp8_perf.py:216: 
+examples/ascend/deepgemm/test_fp8_1024x512x128_msprof_op.py:379: 
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 
-a_data = tensor([[-0.1172, -0.8750,  1.2500,  ..., -1.7500,  0.5000,  2.7500],
-        [-0.9375,  2.7500, -0.5625,  ...,  0.625...       [ 1.7500,  1.1250,  2.0000,  ..., -1.5000,  2.5000, -1.6250]],
-       device='npu:0', dtype=torch.float8_e4m3fn)
-b_data = tensor([[[-0.4375,  2.2500,  1.3750,  ...,  1.6250,  0.2031, -0.3750],
-         [ 3.0000, -0.9375,  0.7500,  ...,  1.8...      [ 3.0000, -1.1250, -0.5625,  ..., -1.2500,  0.1719, -0.8750]]],
-       device='npu:0', dtype=torch.float8_e4m3fn)
-d = tensor([[374., 282., 290.,  ..., 298., 288., 396.],
-        [241., 290., 272.,  ..., 264., 157., 296.],
-        [336.,...., 316., 264., 282.],
-        [268., 215., 246.,  ..., 233., 266., 262.]], device='npu:0',
-       dtype=torch.bfloat16), group_ends = [512]
+cfg = GemmConfig(block_m=160, block_n=128, block_k=128, mad_m=160, mad_n=128, mad_k=128, num_l1_stages=8, num_l0_stages=2, num_epilogue_stages=1, num_l1_sf_stages=2, sf_k_blocks=1, l2_ctrl_a=0, l2_ctrl_b=0, l2_ctrl_store_cd=4, num_blocks=28), label = 'bk128_l1x2'
 
-    def _spot_check_correctness(
-        a_data: torch.Tensor,
-        b_data: torch.Tensor,
-        d: torch.Tensor,
-        group_ends: list[int],
-    ) -> None:
-        """Spot-check first and last groups on CPU against exact FP8-with-unit-scale reference."""
-        check_groups = sorted({0, len(group_ends) - 1})
-        starts: list[int] = []
-        start = 0
-        for end in group_ends:
-            starts.append(start)
-            start = _align_up(end, MK_ALIGNMENT)
-    
-        for g in check_groups:
-            g_start, g_end = starts[g], group_ends[g]
-            g_aligned_end = _align_up(g_end, MK_ALIGNMENT)
-            if g_aligned_end == g_start:
-                continue
-            # Check up to 256 rows per spot-checked group so validation stays fast at large T.
-            check_end = min(g_aligned_end, g_start + MK_ALIGNMENT)
-            a_slice = a_data[g_start:check_end].float().cpu()
-            b_slice = b_data[g].float().cpu()
-            expected = (a_slice @ b_slice.T).bfloat16()
->           torch.testing.assert_close(d[g_start:check_end].cpu(), expected, rtol=0, atol=0)
-E           AssertionError: Tensor-likes are not equal!
-E           
-E           Mismatched elements: 2 / 1048576 (0.0%)
-E           Greatest absolute difference: 2.0 at index (193, 1047)
-E           Greatest relative difference: 0.006805419921875 at index (193, 1047)
+    def format_strategy(cfg, label: str = "default") -> str:
+        """Format tiling, wave geometry, and multibuffering strategy for display."""
+        m_tiles = _ceil_div(M, cfg.block_m)
+        n_tiles = _ceil_div(N, cfg.block_n)
+        k_blocks = _ceil_div(K, cfg.block_k)
+        mad_k_steps = _ceil_div(min(K, cfg.block_k), cfg.mad_k)
+        total_tiles = m_tiles * n_tiles
+        waves = _ceil_div(total_tiles, cfg.num_blocks)
+        return "\n".join(
+            [
+                f"Strategy [{label}] for fp8_gemm_nt (M={M}, N={N}, K={K}, cd_dtype=bfloat16, cores={cfg.num_blocks}):",
+                f"  Tiling         : BLOCK={cfg.block_m}x{cfg.block_n}x{cfg.block_k}, MAD={cfg.mad_m}x{cfg.mad_n}x{cfg.mad_k}",
+                f"  Tile grid      : {m_tiles}x{n_tiles}={total_tiles} tiles ({waves} wave on {cfg.num_blocks} cores), "
+                f"k_blocks={k_blocks}, mad_k_steps={mad_k_steps}",
+                f"  Multibuffering : L1={cfg.num_l1_stages}, L1_SF={cfg.num_l1_sf_stages} (sf_k_blocks={cfg.sf_k_blocks}), "
+                f"L0A/L0B={cfg.num_l0_stages}, L0C=1, UB={cfg.num_epilogue_stages}",
+                f"  L2 & Epilogue  : l2_ctrl=(A:{cfg.l2_ctrl_a}, B:{cfg.l2_ctrl_b}, CD:{cfg.l2_ctrl_store_cd}), "
+>               f"direct_store={cfg.direct_store}, dual_aiv_dequant={cfg.dual_aiv_dequant}",
+                                ^^^^^^^^^^^^^^^^
+                f"  Residency      : resident_a={cfg.resident_a}, resident_b={cfg.resident_b}, resident_sf={cfg.resident_sf}",
+            ]
+        )
+E       AttributeError: 'GemmConfig' object has no attribute 'direct_store'
 
-examples/ascend/deepgemm/test_m_grouped_fp8_perf.py:140: AssertionError
------------------------------------------------------------------------------------------------------------------------------------ Captured log call -----------------------------------------------------------------------------------------------------------------------------------
-INFO     tilelang.jit.kernel:kernel.py:142 TileLang begins to compile kernel `kernel` with `out_idx=None`
-INFO     tilelang.jit.kernel:kernel.py:150 TileLang completes to compile kernel `kernel`
-INFO     tilelang.jit.kernel:kernel.py:142 TileLang begins to compile kernel `kernel` with `out_idx=None`
-INFO     tilelang.jit.kernel:kernel.py:150 TileLang completes to compile kernel `kernel`
+examples/ascend/deepgemm/test_fp8_1024x512x128_msprof_op.py:118: AttributeError
 =================================================================================================================================== warnings summary ====================================================================================================================================
-3rdparty/tvm/python/tvm/testing/utils.py:630
-  /home/x00933219/tilelang-asc/3rdparty/tvm/python/tvm/testing/utils.py:630: PytestUnknownMarkWarning: Unknown pytest.mark.ascend - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+.workspace/m-grouped-gemm/repos/operator/3rdparty/tvm/python/tvm/testing/utils.py:630
+  /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/m-grouped-gemm/repos/operator/3rdparty/tvm/python/tvm/testing/utils.py:630: PytestUnknownMarkWarning: Unknown pytest.mark.ascend - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
     yield getattr(pytest.mark, self.name)
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
 ================================================================================================================================= fixture duration top ==================================================================================================================================
-total          name                                                                          num med            max           
-       0:00:00 grand total                                                                     0        0:00:00        0:00:00
+total          name                                                                                                   num med            max           
+       0:00:00 grand total                                                                                              0        0:00:00        0:00:00
 ================================================================================================================================ test call duration top =================================================================================================================================
-total          name                                                                          num med            max           
-0:00:25.913499 ascend/deepgemm/test_m_grouped_fp8_perf.py::test_m_grouped_fp8_nt_perf_msprof   1 0:00:25.913499 0:00:25.913499
-0:00:25.913559 grand total                                                                     2 0:00:12.956780 0:00:25.913499
+total          name                                                                                                   num med            max           
+0:00:33.219378 ascend/deepgemm/test_fp8_1024x512x128_msprof_op.py::test_fp8_1024x512x128_bk128_l1x2_compare_msprof_op   1 0:00:33.219378 0:00:33.219378
+0:00:33.219378 grand total                                                                                              1 0:00:33.219378 0:00:33.219378
 ================================================================================================================================ test setup duration top ================================================================================================================================
-total          name                                                                          num med            max           
-0:00:00.000158 grand total                                                                     2 0:00:00.000079 0:00:00.000134
+total          name                                                                                                   num med            max           
+0:00:00.000154 grand total                                                                                              1 0:00:00.000154 0:00:00.000154
 ============================================================================================================================== test teardown duration top ===============================================================================================================================
-total          name                                                                          num med            max           
-0:00:00.000094 grand total                                                                     2 0:00:00.000047 0:00:00.000071
+total          name                                                                                                   num med            max           
+0:00:00.000072 grand total                                                                                              1 0:00:00.000072 0:00:00.000072
 ================================================================================================================================ short test summary info ================================================================================================================================
-FAILED examples/ascend/deepgemm/test_m_grouped_fp8_perf.py::test_m_grouped_fp8_nt_perf_msprof - AssertionError: Tensor-likes are not equal!
-======================================================================================================================== 1 failed, 1 passed, 1 warning in 26.21s ========================================================================================================================
-root@44c49407f708:/home/x00933219/tilelang-asc# 
+FAILED examples/ascend/deepgemm/test_fp8_1024x512x128_msprof_op.py::test_fp8_1024x512x128_bk128_l1x2_compare_msprof_op - AttributeError: 'GemmConfig' object has no attribute 'direct_store'
+====================================================================================================================== 1 failed, 2 deselected, 1 warning in 33.60s ======================================================================================================================
+root@44c49407f708:/home/x00933219/tilelang-tzx/tilelang-asc# 
