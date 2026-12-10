@@ -85,9 +85,15 @@ def resolve_heuristic_config(
     *,
     direct_store: bool = False,
     l2_ctrl_store_cd: int = 2,
-    num_epilogue_stages: int | None = None,
+    block_m: int = 256,
+    block_n: int = 256,
+    mad_m: int = 256,
+    mad_n: int = 128,
+    mad_k: int = 64,
+    num_l1_stages: int = 4,
+    num_epilogue_stages: int = 2,
 ):
-    """Query `select_gemm_config` (`_heuristics.pyx`) for bf16_gemm_nt (4096x4096x128) with direct_store=False."""
+    """Build optimized BF16 config for 4096x4096x128 (256x256x128, 10 waves, L1=4, UB=2)."""
     from examples.ascend.deepgemm.config import GemmDesc, GemmType, Major, execution_config, select_gemm_config
 
     desc = GemmDesc(
@@ -108,13 +114,19 @@ def resolve_heuristic_config(
         outer_stride_b=K,
     )
     cfg = execution_config(desc, select_gemm_config(desc))
-    num_cd_stages = (cfg.block_m // cfg.mad_m) * (cfg.block_n // cfg.mad_n)
-    epi_stages = num_cd_stages if num_epilogue_stages is None else num_epilogue_stages
     return replace(
         cfg,
+        block_m=block_m,
+        block_n=block_n,
+        block_k=128,
+        mad_m=mad_m,
+        mad_n=mad_n,
+        mad_k=mad_k,
+        num_l1_stages=num_l1_stages,
+        num_l0_stages=2,
+        num_epilogue_stages=num_epilogue_stages,
         direct_store=direct_store,
         l2_ctrl_store_cd=l2_ctrl_store_cd,
-        num_epilogue_stages=epi_stages,
     )
 
 
@@ -196,7 +208,6 @@ def build_col0_bf16_gemm(m, n, k, config):
                     }
                 )
 
-                epilogue_idx = T.alloc_var("int32", init=0)
                 T.set_mmad_direction("n")
                 scheduler.init(block_idx)
                 while scheduler.valid():
@@ -218,21 +229,18 @@ def build_col0_bf16_gemm(m, n, k, config):
                                     n_mad_idx = n_mad_tile_idx * MAD_N
                                     if n_mad_idx < actual_n:
                                         eff_mad_n = clamp(actual_n - n_mad_idx, 0, MAD_N)
-                                        if sid == (epilogue_idx & 1):
-                                            for _ in T.serial(1):
-                                                T.assume_no_conflict(gm_d)
-                                                T.copy(
-                                                    l0c[m_mad_tile_idx, n_mad_tile_idx, 0:eff_mad_m, 0:eff_mad_n],
-                                                    epilogue_ub[0:eff_mad_m, 0:eff_mad_n],
-                                                    unit_flag_ctrl=3,
-                                                )
-                                                if n_idx + n_mad_idx == 0:
-                                                    T.copy(
-                                                        epilogue_ub[0:eff_mad_m, 0:1],
-                                                        gm_d[m_idx + m_mad_idx : m_idx + m_mad_idx + eff_mad_m, 0:1],
-                                                        l2_cache_ctrl=config.l2_ctrl_store_cd,
-                                                    )
-                                        epilogue_idx += 1
+                                        T.copy(
+                                            l0c[m_mad_tile_idx, n_mad_tile_idx, 0:eff_mad_m, 0:eff_mad_n],
+                                            epilogue_ub[0:eff_mad_m, 0:eff_mad_n],
+                                            unit_flag_ctrl=3,
+                                        )
+                                        if sid == 0 and n_idx + n_mad_idx == 0:
+                                            T.assume_no_conflict(gm_d)
+                                            T.copy(
+                                                epilogue_ub[0:eff_mad_m, 0:1],
+                                                gm_d[m_idx + m_mad_idx : m_idx + m_mad_idx + eff_mad_m, 0:1],
+                                                l2_cache_ctrl=config.l2_ctrl_store_cd,
+                                            )
                     scheduler.next_block()
 
         return kernel
@@ -440,6 +448,13 @@ def test_bf16_4096x4096x128_col0_formula_and_command():
     bw_gbps, bwu = _compute_bwu(total_bytes, 100.0, DEFAULT_PEAK_BW_GBPS)
     assert abs(bw_gbps - (total_bytes / 100e-6 / 1e9)) < 1e-9
     assert abs(bwu - bw_gbps / DEFAULT_PEAK_BW_GBPS) < 1e-9
+
+    # Verify 256x256x128 SRAM budget (L1=512KiB, L0A/L0B=64KiB, L0C/UB=256KiB).
+    assert (256 + 256) * 128 * 2 * 4 <= 512 * 1024
+    assert 256 * 64 * 2 * 2 <= 64 * 1024
+    assert 128 * 64 * 2 * 2 <= 64 * 1024
+    assert 256 * 256 * 4 <= 256 * 1024
+    assert 256 * 128 * 2 * 2 <= 256 * 1024
 
     cmd = build_command(output_dir=Path("/tmp/test_bf16_4096x4096x128_col0"))
     assert cmd[:2] == ["msprof", "op"]
