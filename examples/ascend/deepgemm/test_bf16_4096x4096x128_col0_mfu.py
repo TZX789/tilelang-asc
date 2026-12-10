@@ -5,8 +5,6 @@ Computes the full 4096x4096x128 BF16 GEMM and drains L0C -> UB via FixPipe
 output row from UB back to GM, producing a [4096, 1] output tensor.
 """
 
-from __future__ import annotations
-
 import argparse
 import os
 import shutil
@@ -87,6 +85,7 @@ def resolve_heuristic_config(
     *,
     direct_store: bool = False,
     l2_ctrl_store_cd: int = 2,
+    num_epilogue_stages: int | None = None,
 ):
     """Query `select_gemm_config` (`_heuristics.pyx`) for bf16_gemm_nt (4096x4096x128) with direct_store=False."""
     from examples.ascend.deepgemm.config import GemmDesc, GemmType, Major, execution_config, select_gemm_config
@@ -109,7 +108,14 @@ def resolve_heuristic_config(
         outer_stride_b=K,
     )
     cfg = execution_config(desc, select_gemm_config(desc))
-    return replace(cfg, direct_store=direct_store, l2_ctrl_store_cd=l2_ctrl_store_cd)
+    num_cd_stages = (cfg.block_m // cfg.mad_m) * (cfg.block_n // cfg.mad_n)
+    epi_stages = num_cd_stages if num_epilogue_stages is None else num_epilogue_stages
+    return replace(
+        cfg,
+        direct_store=direct_store,
+        l2_ctrl_store_cd=l2_ctrl_store_cd,
+        num_epilogue_stages=epi_stages,
+    )
 
 
 def format_strategy(cfg) -> str:
@@ -316,7 +322,8 @@ def run_worker(*, warmup: int = 3, repeat: int = 1, flush_l2: bool = True) -> No
     device = torch.device("npu", torch.npu.current_device())
     num_cores = int(os.environ.get("DEEPGEMM_NUM_CORES", str(torch.npu.get_device_properties(device.index).cube_core_num)))
     cfg = resolve_heuristic_config(num_cores, direct_store=False, l2_ctrl_store_cd=2)
-    kernel = build_col0_bf16_gemm(None, N, K, cfg)
+    # Compile with static (M, N, K) to eliminate dynamic shape scalar overhead in the loop/epilogue.
+    kernel = build_col0_bf16_gemm(M, N, K, cfg)
 
     gen = torch.Generator().manual_seed(0)
     a_cpu = torch.randint(-2, 3, (M, K), generator=gen, dtype=torch.int32).to(torch.bfloat16)
