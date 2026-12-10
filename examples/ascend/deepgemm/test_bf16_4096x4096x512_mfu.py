@@ -94,7 +94,12 @@ def _compute_bwu(total_bytes: float, latency_us: float, peak_bw_gbps: float) -> 
     return achieved_bw_gbps, achieved_bw_gbps / peak_bw_gbps
 
 
-def resolve_heuristic_config(num_cores: int = DEFAULT_NUM_CORES, *, direct_store: bool | None = None):
+def resolve_heuristic_config(
+    num_cores: int = DEFAULT_NUM_CORES,
+    *,
+    direct_store: bool | None = None,
+    l2_ctrl_store_cd: int = 2,
+):
     """Query `select_gemm_config` (`_heuristics.pyx`) for bf16_gemm_nt (4096x4096x512)."""
     from examples.ascend.deepgemm.config import GemmDesc, GemmType, Major, execution_config, select_gemm_config
 
@@ -117,7 +122,7 @@ def resolve_heuristic_config(num_cores: int = DEFAULT_NUM_CORES, *, direct_store
     )
     cfg = execution_config(desc, select_gemm_config(desc))
     use_direct = _direct_store_enabled() if direct_store is None else direct_store
-    return replace(cfg, direct_store=use_direct)
+    return replace(cfg, direct_store=use_direct, l2_ctrl_store_cd=l2_ctrl_store_cd)
 
 
 def format_strategy(cfg) -> str:
