@@ -1,0 +1,280 @@
+"""Benchmark bf16_gemm_nt (M=4096, N=4096, K=128) with `msprof op` and report BF16 MFU.
+
+Two modes in one file:
+1. Driver / pytest mode (default):
+   - Queries `_heuristics.pyx` for the selected BF16 tiling/multibuffering strategy.
+   - Runs `msprof op` in a subprocess, parses device duration and AIC pipe ratios,
+     and prints achieved TFLOPS and BF16 MFU%.
+2. Worker mode (`--worker`):
+   - Executed inside `msprof op` to warm up, verify numerical correctness,
+     optionally flush L2, and launch `api.bf16_gemm_nt`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+import torch
+
+# Allow importing `examples.ascend.deepgemm` when run directly without shadowing
+# an installed `tilelang` package in site-packages if `<repo>/build` is absent.
+REPO_ROOT = Path(__file__).resolve().parents[3]
+if str(REPO_ROOT) not in sys.path:
+    if (REPO_ROOT / "build" / "lib").exists() and (REPO_ROOT / "build" / "tvm").exists():
+        sys.path.insert(0, str(REPO_ROOT))
+    else:
+        sys.path.append(str(REPO_ROOT))
+
+THIS_DIR = Path(__file__).resolve().parent
+if str(THIS_DIR) not in sys.path:
+    sys.path.insert(0, str(THIS_DIR))
+
+from test_fp8_gemm_nt_msprof_op import (
+    DEFAULT_AIC_CLOCK_MHZ,
+    DEFAULT_NUM_CORES,
+    _aic_clock_mhz,
+    _ceil_div,
+    parse_msprof_op_output,
+    requires_ascend,
+)
+
+try:
+    import pytest
+except ImportError:
+    pytest = None
+
+M = 4096
+N = 4096
+K = 128
+
+# Ascend 950PR BF16 peak throughput constant (matching _heuristics.pyx get_hw_desc).
+BF16_FLOPS_PER_CYCLE = 8192
+
+
+def _peak_bf16_tflops(num_cores: int, clock_mhz: float | None = None) -> float:
+    clk = _aic_clock_mhz() if clock_mhz is None else clock_mhz
+    return num_cores * BF16_FLOPS_PER_CYCLE * clk * 1e6 / 1e12
+
+
+def _compute_mfu(flops: float, latency_us: float, peak_tflops: float) -> float:
+    achieved_tflops = flops / (latency_us * 1e-6) / 1e12
+    return achieved_tflops / peak_tflops
+
+
+def resolve_heuristic_config(num_cores: int = DEFAULT_NUM_CORES):
+    """Query `select_gemm_config` (`_heuristics.pyx`) for bf16_gemm_nt (4096x4096x128)."""
+    from examples.ascend.deepgemm.config import GemmDesc, GemmType, Major, select_gemm_config
+
+    desc = GemmDesc(
+        m=M,
+        n=N,
+        k=K,
+        a_dtype="bfloat16",
+        b_dtype="bfloat16",
+        cd_dtype="bfloat16",
+        major_a=Major.K,
+        major_b=Major.K,
+        acc=False,
+        gemm_type=GemmType.Normal,
+        expected_m=M,
+        expected_k=K,
+        num_cores=num_cores,
+        outer_stride_a=K,
+        outer_stride_b=K,
+    )
+    return select_gemm_config(desc)
+
+
+def format_strategy(cfg) -> str:
+    m_tiles = _ceil_div(M, cfg.block_m)
+    n_tiles = _ceil_div(N, cfg.block_n)
+    total_tiles = m_tiles * n_tiles
+    waves = _ceil_div(total_tiles, cfg.num_blocks)
+    return "\n".join(
+        [
+            f"Strategy for bf16_gemm_nt (M={M}, N={N}, K={K}, dtype=bfloat16, cores={cfg.num_blocks}):",
+            f"  Tiling         : BLOCK={cfg.block_m}x{cfg.block_n}x{cfg.block_k}, MAD={cfg.mad_m}x{cfg.mad_n}x{cfg.mad_k}",
+            f"  Tile grid      : {m_tiles}x{n_tiles}={total_tiles} tiles ({waves} waves on {cfg.num_blocks} cores)",
+            f"  Multibuffering : L1={cfg.num_l1_stages}, L0A/L0B={cfg.num_l0_stages}, L0C=1, UB={cfg.num_epilogue_stages}",
+            f"  L2 control     : l2_ctrl=(A:{cfg.l2_ctrl_a}, B:{cfg.l2_ctrl_b}, CD:{cfg.l2_ctrl_store_cd})",
+        ]
+    )
+
+
+def build_command(
+    *,
+    output_dir: Path,
+    warmup: int = 3,
+    launch_count: int = 1,
+    aic_metrics: str = "Default",
+    kernel_name: str = "kernel",
+    replay_mode: str = "kernel",
+    flush_l2: bool = True,
+    python_exe: str | None = None,
+) -> list[str]:
+    cmd = [
+        "msprof",
+        "op",
+        f"--aic-metrics={aic_metrics}",
+        f"--kernel-name={kernel_name}",
+        f"--launch-count={launch_count}",
+        f"--launch-skip-before-match={warmup}",
+        f"--replay-mode={replay_mode}",
+        f"--output={output_dir}",
+        python_exe or sys.executable,
+        str(Path(__file__).resolve()),
+        "--worker",
+        "--warmup",
+        str(warmup),
+        "--repeat",
+        str(launch_count),
+    ]
+    if not flush_l2:
+        cmd.append("--no-flush-l2")
+    return cmd
+
+
+def run_worker(*, warmup: int = 3, repeat: int = 1, flush_l2: bool = True) -> None:
+    """Compile and execute bf16_gemm_nt (4096x4096x128) inside `msprof op`."""
+    from examples.ascend.deepgemm import api
+
+    device = torch.device("npu", torch.npu.current_device())
+    a = torch.randint(-2, 3, (M, K), device=device, dtype=torch.int32).to(torch.bfloat16)
+    b = torch.randint(-2, 3, (N, K), device=device, dtype=torch.int32).to(torch.bfloat16)
+    d = torch.empty((M, N), device=device, dtype=torch.bfloat16)
+
+    cache_buf = None
+    if flush_l2:
+        cache_buf = torch.empty(256 * 1024 * 1024 // 4, dtype=torch.int32, device=device)
+        cache_buf.view(-1, 4096).sum(dim=1, dtype=cache_buf.dtype)
+        torch.npu.synchronize(device)
+
+    for idx in range(warmup):
+        api.bf16_gemm_nt(a, b, d)
+        if idx == 0:
+            torch.npu.synchronize(device)
+            expected = (a.float().cpu() @ b.float().cpu().T).bfloat16()
+            torch.testing.assert_close(d.cpu(), expected, rtol=1e-2, atol=1e-2)
+    torch.npu.synchronize(device)
+
+    for _ in range(repeat):
+        if cache_buf is not None:
+            cache_buf.view(-1, 4096).sum(dim=1, dtype=cache_buf.dtype)
+        api.bf16_gemm_nt(a, b, d)
+    torch.npu.synchronize(device)
+
+
+def test_bf16_4096x4096x128_mfu_formula_and_command():
+    """Host-side check verifying BF16 peak TFLOPS, MFU math, and `msprof op` CLI."""
+    flops = 2.0 * M * N * K
+    assert flops == 4_294_967_296.0
+    peak = _peak_bf16_tflops(DEFAULT_NUM_CORES, DEFAULT_AIC_CLOCK_MHZ)
+    assert abs(peak - 378.4704) < 1e-3
+    # At 100 us, achieved = 42.95 TFLOPS -> MFU = 42.95 / 378.47 ≈ 11.35%.
+    mfu = _compute_mfu(flops, 100.0, peak)
+    assert abs(mfu - (flops / 100e-6 / 1e12) / peak) < 1e-9
+
+    cmd = build_command(output_dir=Path("/tmp/test_bf16_4096x4096x128"))
+    assert cmd[:2] == ["msprof", "op"]
+    assert "--worker" in cmd
+
+
+@requires_ascend
+def test_bf16_4096x4096x128_mfu():
+    """Run `msprof op` on bf16_gemm_nt (M=4096, N=4096, K=128) and output its BF16 MFU."""
+    if shutil.which("msprof") is None:
+        msg = "`msprof` CLI not found in PATH"
+        if pytest is not None:
+            pytest.skip(msg)
+        raise unittest.SkipTest(msg)
+
+    warmup = int(os.environ.get("DEEPGEMM_MSPROF_WARMUP", "3"))
+    launch_count = int(os.environ.get("DEEPGEMM_MSPROF_LAUNCH_COUNT", "1"))
+    aic_metrics = os.environ.get("DEEPGEMM_MSPROF_METRICS", "Default")
+    kernel_name = os.environ.get("DEEPGEMM_MSPROF_KERNEL_NAME", "kernel")
+    flush_l2 = os.environ.get("DEEPGEMM_MSPROF_FLUSH_L2", "1") != "0"
+    keep_raw = os.environ.get("DEEPGEMM_MSPROF_KEEP_RAW", "0") == "1"
+    out_dir = Path(os.environ.get("DEEPGEMM_MSPROF_OUT_DIR", "/tmp/msprof_op_bf16_4096x4096x128"))
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    device = torch.device("npu", torch.npu.current_device())
+    num_cores = int(os.environ.get("DEEPGEMM_NUM_CORES", str(torch.npu.get_device_properties(device.index).cube_core_num)))
+    cfg = resolve_heuristic_config(num_cores)
+    clock_mhz = _aic_clock_mhz()
+    peak_bf16_tflops = _peak_bf16_tflops(num_cores, clock_mhz)
+    flops = 2.0 * M * N * K
+
+    cmd = build_command(
+        output_dir=out_dir,
+        warmup=warmup,
+        launch_count=launch_count,
+        aic_metrics=aic_metrics,
+        kernel_name=kernel_name,
+        flush_l2=flush_l2,
+    )
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"msprof op failed (exit {proc.returncode}):\n"
+            f"CMD: {' '.join(cmd)}\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+        )
+
+    metrics = parse_msprof_op_output(out_dir, proc.stdout)
+    tflops = flops / (metrics.duration_us * 1e-6) / 1e12
+    mfu_pct = _compute_mfu(flops, metrics.duration_us, peak_bf16_tflops) * 100.0
+    if not keep_raw:
+        shutil.rmtree(out_dir, ignore_errors=True)
+
+    print(
+        f"\n=== bf16_gemm_nt (M={M}, N={N}, K={K}) `msprof op` MFU Benchmark on {device} "
+        f"(cores={num_cores}, clock={clock_mhz:.0f}MHz, peak_bf16={peak_bf16_tflops:.2f} TFLOPS) ==="
+    )
+    print(format_strategy(cfg))
+    print(
+        f"\n{'Shape':<14} {'BLOCK (MxNxK)':<14} {'MAD (MxNxK)':<14} {'Cores':>5} | "
+        f"{'Dur (us)':>10} {'TFLOPS':>8} {'MFU%':>7} | "
+        f"{'MAC%':>6} {'Scal%':>6} {'MTE2%':>6} {'FIXP%':>6}"
+    )
+    print("-" * 108)
+    fmt_pct = lambda v: "   N/A" if v is None else f"{v * 100:>5.1f}%"
+    print(
+        f"{f'{M}x{N}x{K}':<14} {f'{cfg.block_m}x{cfg.block_n}x{cfg.block_k}':<14} "
+        f"{f'{cfg.mad_m}x{cfg.mad_n}x{cfg.mad_k}':<14} {cfg.num_blocks:>5} | "
+        f"{metrics.duration_us:>10.2f} {tflops:>8.2f} {mfu_pct:>6.2f}% | "
+        f"{fmt_pct(metrics.aic_mac_ratio)} {fmt_pct(metrics.aic_scalar_ratio)} "
+        f"{fmt_pct(metrics.aic_mte2_ratio)} {fmt_pct(metrics.aic_fixpipe_ratio)}"
+    )
+
+
+def _parse_cli_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="bf16_gemm_nt 4096x4096x128 msprof op MFU benchmark")
+    parser.add_argument("--worker", action="store_true")
+    parser.add_argument("--warmup", type=int, default=3)
+    parser.add_argument("--repeat", type=int, default=10)
+    parser.add_argument("--no-flush-l2", action="store_true")
+    return parser.parse_args(argv)
+
+
+if __name__ == "__main__":
+    if "--worker" in sys.argv:
+        cli = _parse_cli_args(sys.argv[1:])
+        run_worker(warmup=cli.warmup, repeat=cli.repeat, flush_l2=not cli.no_flush_l2)
+    elif pytest is not None:
+        raise SystemExit(pytest.main([__file__, "-s", *sys.argv[1:]]))
+    else:
+        class _Runner(unittest.TestCase):
+            def test_formula_and_command(self):
+                test_bf16_4096x4096x128_mfu_formula_and_command()
+
+            def test_mfu(self):
+                test_bf16_4096x4096x128_mfu()
+
+        unittest.main()
