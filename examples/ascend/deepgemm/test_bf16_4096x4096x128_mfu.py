@@ -1,13 +1,14 @@
-"""Benchmark bf16_gemm_nt (M=4096, N=4096, K=128) with `msprof op` and report BF16 MFU.
+"""Benchmark bf16_gemm_nt with direct FixPipe FP32->FP8 output (M=4096, N=4096, K=128).
 
 Two modes in one file:
 1. Driver / pytest mode (default):
-   - Queries `_heuristics.pyx` for the selected BF16 tiling/multibuffering strategy.
+   - Queries `_heuristics.pyx` for BF16->FP8 (`epilogue_kind="identity"`, `direct_store=True`).
    - Runs `msprof op` in a subprocess, parses device duration and AIC pipe ratios,
-     and prints achieved TFLOPS and BF16 MFU%.
+     and prints achieved TFLOPS, BF16 MFU%, BW(GB/s), and BWU%.
 2. Worker mode (`--worker`):
-   - Executed inside `msprof op` to warm up, verify numerical correctness,
-     optionally flush L2, and launch `api.bf16_gemm_nt`.
+   - Executed inside `msprof op` / `msprof op simulator` to warm up, verify numerical
+     correctness, optionally flush L2, and launch `build_bf16_gemm` with FixPipe
+     `L0C (float32) -> GM (float8_e4m3fn)` (`quant_pre=QF322FP8_PRE`, no Vector Core).
 """
 
 from __future__ import annotations
@@ -77,9 +78,9 @@ def _compute_mfu(flops: float, latency_us: float, peak_tflops: float) -> float:
     return achieved_tflops / peak_tflops
 
 
-def _bf16_gemm_bytes(m: int, n: int, k: int) -> float:
-    """Minimum algorithmic GM traffic in bytes for C[M,N] = A[M,K] @ B[N,K]^T in BF16 (2 B/elem)."""
-    return float((m * k + n * k + m * n) * 2)
+def _bf16_to_fp8_gemm_bytes(m: int, n: int, k: int) -> float:
+    """Minimum algorithmic GM traffic in bytes for BF16 A[M,K], B[N,K] -> plain FP8 D[M,N] (no scales)."""
+    return float(m * k * 2 + n * k * 2 + m * n * 1)
 
 
 def _compute_bwu(total_bytes: float, latency_us: float, peak_bw_gbps: float) -> tuple[float, float]:
@@ -89,7 +90,7 @@ def _compute_bwu(total_bytes: float, latency_us: float, peak_bw_gbps: float) -> 
 
 
 def resolve_heuristic_config(num_cores: int = DEFAULT_NUM_CORES, *, direct_store: bool = True):
-    """Query `select_gemm_config` (`_heuristics.pyx`) for bf16_gemm_nt (4096x4096x128)."""
+    """Query `select_gemm_config` (`_heuristics.pyx`) for BF16->FP8 FixPipe direct store (4096x4096x128)."""
     from examples.ascend.deepgemm.config import GemmDesc, GemmType, Major, execution_config, select_gemm_config
 
     desc = GemmDesc(
@@ -98,7 +99,7 @@ def resolve_heuristic_config(num_cores: int = DEFAULT_NUM_CORES, *, direct_store
         k=K,
         a_dtype="bfloat16",
         b_dtype="bfloat16",
-        cd_dtype="bfloat16",
+        cd_dtype="float8_e4m3fn",
         major_a=Major.K,
         major_b=Major.K,
         acc=False,
@@ -106,8 +107,10 @@ def resolve_heuristic_config(num_cores: int = DEFAULT_NUM_CORES, *, direct_store
         expected_m=M,
         expected_k=K,
         num_cores=num_cores,
+        epilogue_kind="identity",
         outer_stride_a=K,
         outer_stride_b=K,
+        outer_stride_d=N,
     )
     cfg = execution_config(desc, select_gemm_config(desc))
     return replace(cfg, direct_store=direct_store)
@@ -120,12 +123,12 @@ def format_strategy(cfg) -> str:
     waves = _ceil_div(total_tiles, cfg.num_blocks)
     return "\n".join(
         [
-            f"Strategy for bf16_gemm_nt (M={M}, N={N}, K={K}, dtype=bfloat16, cores={cfg.num_blocks}):",
+            f"Strategy for bf16_gemm_nt -> fp8 FixPipe (M={M}, N={N}, K={K}, in=bfloat16, out=float8_e4m3fn, cores={cfg.num_blocks}):",
             f"  Tiling         : BLOCK={cfg.block_m}x{cfg.block_n}x{cfg.block_k}, MAD={cfg.mad_m}x{cfg.mad_n}x{cfg.mad_k}",
             f"  Tile grid      : {m_tiles}x{n_tiles}={total_tiles} tiles ({waves} waves on {cfg.num_blocks} cores)",
             f"  Multibuffering : L1={cfg.num_l1_stages}, L0A/L0B={cfg.num_l0_stages}, L0C=1, UB={cfg.num_epilogue_stages}",
             f"  L2 & Epilogue  : l2_ctrl=(A:{cfg.l2_ctrl_a}, B:{cfg.l2_ctrl_b}, CD:{cfg.l2_ctrl_store_cd}), "
-            f"direct_store={cfg.direct_store}",
+            f"direct_store={cfg.direct_store}, epilogue=identity (FixPipe QF322FP8_PRE)",
         ]
     )
 
@@ -208,22 +211,22 @@ def build_simulator_command(
 
 
 def run_worker(*, warmup: int = 3, repeat: int = 1, flush_l2: bool = True) -> None:
-    """Compile and execute direct L0C->GM bf16_gemm_nt (4096x4096x128) inside `msprof op` / `msprof op simulator`."""
+    """Compile and execute direct FixPipe bf16->fp8 GEMM (4096x4096x128) inside `msprof op` / `msprof op simulator`."""
     from examples.ascend.deepgemm.config import GemmType, Major
     from examples.ascend.deepgemm.kernels import build_bf16_gemm
 
     device = torch.device("npu", torch.npu.current_device())
     num_cores = int(os.environ.get("DEEPGEMM_NUM_CORES", str(torch.npu.get_device_properties(device.index).cube_core_num)))
     cfg = resolve_heuristic_config(num_cores, direct_store=True)
-    # Match dense bf16_gemm_nt default (`compiled_dims="nk"`): dynamic M, static N & K, with direct L0C->GM store.
-    kernel = build_bf16_gemm(None, N, K, Major.K, Major.K, "bfloat16", False, cfg, "identity", GemmType.Normal)
+    # Direct FixPipe L0C (float32) -> GM (float8_e4m3fn) via quant_pre=QF322FP8_PRE (no Vector Core / UB).
+    kernel = build_bf16_gemm(None, N, K, Major.K, Major.K, "float8_e4m3fn", False, cfg, "identity", GemmType.Normal)
 
     # Prepare inputs on CPU and H2D-copy so no extra NPU init/cast kernels pollute simulator capture.
     a_cpu = torch.randint(-2, 3, (M, K), dtype=torch.int32).to(torch.bfloat16)
     b_cpu = torch.randint(-2, 3, (N, K), dtype=torch.int32).to(torch.bfloat16)
     a = a_cpu.to(device)
     b = b_cpu.to(device)
-    d = torch.empty((M, N), device=device, dtype=torch.bfloat16)
+    d = torch.empty((M, N), device=device, dtype=torch.float8_e4m3fn)
 
     cache_buf = None
     if flush_l2:
@@ -236,8 +239,8 @@ def run_worker(*, warmup: int = 3, repeat: int = 1, flush_l2: bool = True) -> No
         kernel(a, b, d, 1.0)
         if idx == 0:
             torch.npu.synchronize(device)
-            expected = (a_cpu.float() @ b_cpu.float().T).bfloat16()
-            torch.testing.assert_close(d.cpu(), expected, rtol=1e-2, atol=1e-2)
+            expected = (a_cpu.float() @ b_cpu.float().T).to(torch.float8_e4m3fn).float()
+            torch.testing.assert_close(d.cpu().float(), expected, rtol=0.1, atol=0.5)
             verified = True
     torch.npu.synchronize(device)
 
@@ -248,8 +251,8 @@ def run_worker(*, warmup: int = 3, repeat: int = 1, flush_l2: bool = True) -> No
     torch.npu.synchronize(device)
 
     if not verified:
-        expected = (a_cpu.float() @ b_cpu.float().T).bfloat16()
-        torch.testing.assert_close(d.cpu(), expected, rtol=1e-2, atol=1e-2)
+        expected = (a_cpu.float() @ b_cpu.float().T).to(torch.float8_e4m3fn).float()
+        torch.testing.assert_close(d.cpu().float(), expected, rtol=0.1, atol=0.5)
 
 
 def run_simulator_analysis(
@@ -328,8 +331,8 @@ def test_bf16_4096x4096x128_mfu_formula_and_command():
     mfu = _compute_mfu(flops, 100.0, peak)
     assert abs(mfu - (flops / 100e-6 / 1e12) / peak) < 1e-9
 
-    total_bytes = _bf16_gemm_bytes(M, N, K)
-    assert total_bytes == 35_651_584.0
+    total_bytes = _bf16_to_fp8_gemm_bytes(M, N, K)
+    assert total_bytes == 18_874_368.0
     bw_gbps, bwu = _compute_bwu(total_bytes, 100.0, DEFAULT_PEAK_BW_GBPS)
     assert abs(bw_gbps - (total_bytes / 100e-6 / 1e9)) < 1e-9
     assert abs(bwu - bw_gbps / DEFAULT_PEAK_BW_GBPS) < 1e-9
@@ -374,7 +377,7 @@ def test_bf16_4096x4096x128_mfu():
     peak_bf16_tflops = _peak_bf16_tflops(num_cores, clock_mhz)
     peak_bw_gbps = _peak_bw_gbps()
     flops = 2.0 * M * N * K
-    total_bytes = _bf16_gemm_bytes(M, N, K)
+    total_bytes = _bf16_to_fp8_gemm_bytes(M, N, K)
 
     cmd = build_command(
         output_dir=out_dir,
