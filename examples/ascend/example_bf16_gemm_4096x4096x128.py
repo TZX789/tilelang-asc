@@ -275,6 +275,49 @@ def bf16_gemm_4096x4096x128_prog(config: GemmConfig):
                                         unit_flag_ctrl=unit_flag_ctrl,
                                     )
 
+    def make_drain_and_reduce(full_rows: int, half_rows: int):
+        """Build a static-shape L0C->UB dual_copy + dual-AIV SimdVF row-max + UB->GM macro."""
+        if full_rows != half_rows * 2 or full_rows % 16 != 0:
+            raise ValueError(f"Invalid dual_copy row split: full_rows={full_rows}, half_rows={half_rows}")
+
+        @T.macro
+        def _drain_and_reduce(
+            l0c,
+            epilogue_ub,
+            max_ub,
+            gm_d,
+            m_idx,
+            m_mad_idx,
+            m_mad_tile_idx,
+            n_mad_tile_idx,
+        ):
+            # M-split L0C -> UB: AIV0 gets [0:half_rows], AIV1 gets [half_rows:full_rows].
+            T.dual_copy(
+                l0c[m_mad_tile_idx, n_mad_tile_idx, 0:full_rows, 0:MAD_N],
+                epilogue_ub[0:half_rows, 0:MAD_N],
+                unit_flag_ctrl=3,
+            )
+            with T.SimdVF():
+                mask_full = T.simd.pset(32, "PAT_ALL")
+                mask_one = T.simd.pset(32, "PAT_VL1")
+                for r in T.serial(half_rows):
+                    v0 = T.simd.vld(epilogue_ub[r, 0], "NORM")
+                    v1 = T.simd.vld(epilogue_ub[r, 64], "NORM")
+                    row_max = T.simd.vcmax(T.simd.vmax(v0, v1, mask_full), mask_full)
+                    T.simd.vsts(max_ub[r, 0], row_max, mask_one, "ONEPT_B32")
+            T.dual_copy(
+                max_ub[0:half_rows, 0:1],
+                gm_d[m_idx + m_mad_idx : m_idx + m_mad_idx + full_rows, 0:1],
+                l2_cache_ctrl=config.l2_ctrl_store_cd,
+            )
+
+        return _drain_and_reduce
+
+    tail_m = M % MAD_M
+    has_tail = tail_m > 0
+    drain_full = make_drain_and_reduce(MAD_M, HALF_MAD_M)
+    drain_tail = make_drain_and_reduce(tail_m, tail_m // 2) if has_tail else drain_full
+
     @T.prim_func
     def kernel(
         gm_a: T.Tensor((M, K), "bfloat16"),
@@ -333,33 +376,33 @@ def bf16_gemm_4096x4096x128_prog(config: GemmConfig):
                     for m_mad_tile_idx in T.Unroll(num_mad_m_tiles, explicit=True):
                         m_mad_idx = m_mad_tile_idx * MAD_M
                         if m_mad_idx < actual_m:
-                            eff_mad_m = _clamp(actual_m - m_mad_idx, 0, MAD_M)
-                            half_eff_mad_m = eff_mad_m // 2
-                            full_eff_mad_m = half_eff_mad_m * 2
                             for n_mad_tile_idx in T.Unroll(num_mad_n_tiles, explicit=True):
                                 n_mad_idx = n_mad_tile_idx * MAD_N
                                 if n_mad_idx < actual_n:
                                     for _ in T.serial(1):
                                         T.assume_no_conflict(gm_d)
-                                        # M-split L0C -> UB: AIV0 gets [0:half_eff_mad_m], AIV1 gets [half_eff_mad_m:full_eff_mad_m].
-                                        T.dual_copy(
-                                            l0c[m_mad_tile_idx, n_mad_tile_idx, 0:full_eff_mad_m, 0:MAD_N],
-                                            epilogue_ub[0:half_eff_mad_m, 0:MAD_N],
-                                            unit_flag_ctrl=3,
-                                        )
-                                        with T.SimdVF():
-                                            mask_full = T.simd.pset(32, "PAT_ALL")
-                                            mask_one = T.simd.pset(32, "PAT_VL1")
-                                            for r in T.serial(half_eff_mad_m):
-                                                v0 = T.simd.vld(epilogue_ub[r, 0], "NORM")
-                                                v1 = T.simd.vld(epilogue_ub[r, 64], "NORM")
-                                                row_max = T.simd.vcmax(T.simd.vmax(v0, v1, mask_full), mask_full)
-                                                T.simd.vsts(max_ub[r, 0], row_max, mask_one, "ONEPT_B32")
-                                        T.dual_copy(
-                                            max_ub[0:half_eff_mad_m, 0:1],
-                                            gm_d[m_idx + m_mad_idx : m_idx + m_mad_idx + full_eff_mad_m, 0:1],
-                                            l2_cache_ctrl=config.l2_ctrl_store_cd,
-                                        )
+                                        if not has_tail or m_idx + m_mad_idx + MAD_M <= M:
+                                            drain_full(
+                                                l0c,
+                                                epilogue_ub,
+                                                max_ub,
+                                                gm_d,
+                                                m_idx,
+                                                m_mad_idx,
+                                                m_mad_tile_idx,
+                                                n_mad_tile_idx,
+                                            )
+                                        else:
+                                            drain_tail(
+                                                l0c,
+                                                epilogue_ub,
+                                                max_ub,
+                                                gm_d,
+                                                m_idx,
+                                                m_mad_idx,
+                                                m_mad_tile_idx,
+                                                n_mad_tile_idx,
+                                            )
                 scheduler.next_block()
             T.set_atomic_none()
 
