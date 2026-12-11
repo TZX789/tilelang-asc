@@ -85,15 +85,9 @@ def resolve_heuristic_config(
     *,
     direct_store: bool = False,
     l2_ctrl_store_cd: int = 2,
-    block_m: int = 256,
-    block_n: int = 256,
-    mad_m: int = 256,
-    mad_n: int = 128,
-    mad_k: int = 64,
-    num_l1_stages: int = 4,
     num_epilogue_stages: int = 2,
 ):
-    """Build optimized BF16 config for 4096x4096x128 (256x256x128, 10 waves, L1=4, UB=2)."""
+    """Query `select_gemm_config` (`_heuristics.pyx`) for bf16_gemm_nt (4096x4096x128) with direct_store=False."""
     from examples.ascend.deepgemm.config import GemmDesc, GemmType, Major, execution_config, select_gemm_config
 
     desc = GemmDesc(
@@ -116,16 +110,10 @@ def resolve_heuristic_config(
     cfg = execution_config(desc, select_gemm_config(desc))
     return replace(
         cfg,
-        block_m=block_m,
-        block_n=block_n,
-        block_k=128,
-        mad_m=mad_m,
-        mad_n=mad_n,
-        mad_k=mad_k,
-        num_l1_stages=num_l1_stages,
-        num_l0_stages=2,
         num_epilogue_stages=num_epilogue_stages,
         direct_store=direct_store,
+        l2_ctrl_a=2,
+        l2_ctrl_b=2,
         l2_ctrl_store_cd=l2_ctrl_store_cd,
     )
 
@@ -408,8 +396,9 @@ def run_simulator_analysis(
         dump=dump,
         core_id=sim_core_id,
     )
+    timeout_s = int(os.environ.get("DEEPGEMM_SIM_TIMEOUT", "300"))
     print(f"\nRunning simulator command:\n  {' '.join(cmd)}")
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s)
     if proc.returncode != 0:
         raise RuntimeError(
             f"msprof op simulator failed (exit {proc.returncode}):\n"
@@ -453,12 +442,12 @@ def test_bf16_4096x4096x128_col0_formula_and_command():
     assert abs(bw_gbps - (total_bytes / 100e-6 / 1e9)) < 1e-9
     assert abs(bwu - bw_gbps / DEFAULT_PEAK_BW_GBPS) < 1e-9
 
-    # Verify 256x256x128 SRAM budget (L1=512KiB, L0A/L0B=64KiB, L0C/UB=256KiB).
-    assert (256 + 256) * 128 * 2 * 4 <= 512 * 1024
-    assert 256 * 64 * 2 * 2 <= 64 * 1024
+    # Verify 224x256x128 SRAM budget (L1=512KiB, L0A/L0B=64KiB, L0C/UB=256KiB).
+    assert (224 + 256) * 128 * 2 * 4 <= 512 * 1024
+    assert 224 * 64 * 2 * 2 <= 64 * 1024
     assert 128 * 64 * 2 * 2 <= 64 * 1024
-    assert 256 * 256 * 4 <= 256 * 1024
-    assert 256 * 128 * 2 * 2 <= 256 * 1024
+    assert 224 * 256 * 4 <= 256 * 1024
+    assert 224 * 128 * 2 * 2 <= 256 * 1024
 
     cmd = build_command(output_dir=Path("/tmp/test_bf16_4096x4096x128_col0"))
     assert cmd[:2] == ["msprof", "op"]
@@ -508,7 +497,8 @@ def test_bf16_4096x4096x128_col0_mfu():
         kernel_name=kernel_name,
         flush_l2=flush_l2,
     )
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    timeout_s = int(os.environ.get("DEEPGEMM_MSPROF_TIMEOUT", "120"))
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s)
     if proc.returncode != 0:
         raise RuntimeError(
             f"msprof op failed (exit {proc.returncode}):\n"

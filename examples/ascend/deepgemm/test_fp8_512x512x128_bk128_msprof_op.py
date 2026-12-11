@@ -1,4 +1,4 @@
-"""Measure fp8_gemm_nt (M=512, N=512, K=128) with block_k=128, mad_k=64 using `msprof op`.
+"""Measure fp8_gemm_nt (M=512, N=512, K=128) with block_k=128, mad_k=128 using `msprof op`.
 
 Also profiles the default heuristic config (block_k=256, mad_k=128) for direct
 side-by-side comparison on the same shape and hardware.
@@ -50,11 +50,11 @@ M = 512
 N = 512
 K = 128
 CUSTOM_BLOCK_K = 128
-CUSTOM_MAD_K = 64  # block_k // num_l0_stages (128 // 2 = 64, aligned to MX_SF_DIVISOR=64)
+CUSTOM_MAD_K = 128  # match K=128 so the inner k_mad_tile_idx loop executes in 1 step
 
 
 def make_custom_bk128_config(base_cfg):
-    """Override block_k=128 and mad_k=64 while preserving tile M/N and core geometry."""
+    """Override block_k=128 and mad_k=128 while preserving tile M/N and core geometry."""
     assert CUSTOM_BLOCK_K % CUSTOM_MAD_K == 0
     assert CUSTOM_MAD_K % 64 == 0
     return replace(
@@ -172,13 +172,13 @@ def run_worker(variant: str, *, warmup: int = 3, repeat: int = 1, flush_l2: bool
 
 
 def test_bk128_config_and_command():
-    """Host-side unit check verifying block_k=128, mad_k=64 SRAM constraints and msprof op CLI."""
+    """Host-side unit check verifying block_k=128, mad_k=128 SRAM constraints and msprof op CLI."""
     from test_fp8_gemm_nt_strategy import _query_fp8_nt
 
     base_cfg = _query_fp8_nt(M, N, K, cd_dtype="bfloat16", num_cores=DEFAULT_NUM_CORES)
     cfg = make_custom_bk128_config(base_cfg)
     assert cfg.block_m == base_cfg.block_m and cfg.block_n == base_cfg.block_n
-    assert cfg.block_k == 128 and cfg.mad_k == 64
+    assert cfg.block_k == 128 and cfg.mad_k == 128
     assert cfg.mad_m * cfg.mad_k * cfg.num_l0_stages <= 64 * 1024
     assert cfg.mad_n * cfg.mad_k * cfg.num_l0_stages <= 64 * 1024
     ab_l1 = (cfg.block_m + cfg.block_n) * cfg.block_k * cfg.num_l1_stages
@@ -192,7 +192,7 @@ def test_bk128_config_and_command():
 
 @requires_ascend
 def test_fp8_512x512x128_bk128_msprof_op():
-    """Run `msprof op` on M=512, N=512, K=128 for block_k=128 (mad_k=64) vs default block_k=256."""
+    """Run `msprof op` on M=512, N=512, K=128 for block_k=128 (mad_k=128) vs default block_k=256."""
     if shutil.which("msprof") is None:
         msg = "`msprof` CLI not found in PATH"
         if pytest is not None:
