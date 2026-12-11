@@ -1,16 +1,10 @@
-"""Benchmark bf16_gemm_nt (M=4096, N=4096, K=256) with `msprof op` (and simulator) and report BF16 MFU & BWU.
+"""Benchmark bf16_gemm_nt (M=4096, N=4096, K=256) with L0C->UB dual_copy + dual-AIV row max -> [4096, 1].
 
-Two modes in one file:
-1. Driver / pytest mode (default):
-   - Queries `_heuristics.pyx` for the selected BF16 tiling/multibuffering strategy
-     (with `direct_store=True` by default, override via `DEEPGEMM_DIRECT_STORE=0`,
-     and `l2_ctrl_store_cd=4` (`NOTALLOC_CI`, bypass L2 directly to GM)).
-   - Runs `msprof op` in a subprocess, parses device duration and AIC pipe ratios,
-     and prints achieved TFLOPS, BF16 MFU%, BW(GB/s), and BWU%.
-   - Also provides `test_bf16_4096x4096x256_simulator` for `msprof op simulator`.
-2. Worker mode (`--worker`):
-   - Executed inside `msprof op` / `msprof op simulator` to warm up, verify numerical
-     correctness, optionally flush L2, and launch `build_bf16_gemm`.
+Pipeline:
+1. Computes the full 4096x4096x256 BF16 GEMM into L0C (float32).
+2. Drains L0C -> UB (float32) via `T.dual_copy`, splitting MAD_M rows 2:1 across both AIVs.
+3. Both AIVs run `T.SimdVF()` in parallel to compute the row-wise max over MAD_N columns.
+4. Stores the [4096, 1] float32 row max back to GM via `T.dual_copy` with `T.set_atomic("max", "float32")`.
 """
 
 import argparse
@@ -83,8 +77,8 @@ def _compute_mfu(flops: float, latency_us: float, peak_tflops: float) -> float:
 
 
 def _bf16_gemm_bytes(m: int, n: int, k: int) -> float:
-    """Minimum algorithmic GM traffic in bytes for C[M,N] = A[M,K] @ B[N,K]^T in BF16 (2 B/elem)."""
-    return float((m * k + n * k + m * n) * 2)
+    """Minimum algorithmic GM traffic in bytes for BF16 A[M,K], B[N,K] -> FP32 row-max D[M,1]."""
+    return float((m * k + n * k) * 2 + m * 1 * 4)
 
 
 def _compute_bwu(total_bytes: float, latency_us: float, peak_bw_gbps: float) -> tuple[float, float]:
@@ -96,10 +90,10 @@ def _compute_bwu(total_bytes: float, latency_us: float, peak_bw_gbps: float) -> 
 def resolve_heuristic_config(
     num_cores: int = DEFAULT_NUM_CORES,
     *,
-    direct_store: bool | None = None,
+    direct_store: bool = False,
     l2_ctrl_store_cd: int = 4,
 ):
-    """Query `select_gemm_config` (`_heuristics.pyx`) for bf16_gemm_nt (4096x4096x256)."""
+    """Build BF16 4096x4096x256 config for dual-copy L0C->UB + dual-AIV row-max -> [4096, 1] GM."""
     from examples.ascend.deepgemm.config import GemmDesc, GemmType, Major, execution_config, select_gemm_config
 
     desc = GemmDesc(
@@ -108,7 +102,7 @@ def resolve_heuristic_config(
         k=K,
         a_dtype="bfloat16",
         b_dtype="bfloat16",
-        cd_dtype="bfloat16",
+        cd_dtype="float32",
         major_a=Major.K,
         major_b=Major.K,
         acc=False,
@@ -120,8 +114,21 @@ def resolve_heuristic_config(
         outer_stride_b=K,
     )
     cfg = execution_config(desc, select_gemm_config(desc))
-    use_direct = _direct_store_enabled() if direct_store is None else direct_store
-    return replace(cfg, direct_store=use_direct, l2_ctrl_store_cd=l2_ctrl_store_cd)
+    # 256x256x128 (MAD=256x128x64) divides 4096 cleanly with zero tail tiles and halves 256->128 rows per AIV.
+    return replace(
+        cfg,
+        block_m=256,
+        block_n=256,
+        block_k=128,
+        mad_m=256,
+        mad_n=128,
+        mad_k=64,
+        num_l1_stages=3,
+        num_l0_stages=2,
+        num_epilogue_stages=2,
+        direct_store=direct_store,
+        l2_ctrl_store_cd=l2_ctrl_store_cd,
+    )
 
 
 def format_strategy(cfg) -> str:
@@ -131,14 +138,123 @@ def format_strategy(cfg) -> str:
     waves = _ceil_div(total_tiles, cfg.num_blocks)
     return "\n".join(
         [
-            f"Strategy for bf16_gemm_nt (M={M}, N={N}, K={K}, dtype=bfloat16, cores={cfg.num_blocks}):",
+            f"Strategy for bf16_gemm_nt row-max (M={M}, N={N}, K={K}, out=[{M},1] float32, cores={cfg.num_blocks}):",
             f"  Tiling         : BLOCK={cfg.block_m}x{cfg.block_n}x{cfg.block_k}, MAD={cfg.mad_m}x{cfg.mad_n}x{cfg.mad_k}",
             f"  Tile grid      : {m_tiles}x{n_tiles}={total_tiles} tiles ({waves} waves on {cfg.num_blocks} cores)",
             f"  Multibuffering : L1={cfg.num_l1_stages}, L0A/L0B={cfg.num_l0_stages}, L0C=1, UB={cfg.num_epilogue_stages}",
             f"  L2 & Epilogue  : l2_ctrl=(A:{cfg.l2_ctrl_a}, B:{cfg.l2_ctrl_b}, CD:{cfg.l2_ctrl_store_cd}), "
-            f"direct_store={cfg.direct_store}",
+            f"direct_store={cfg.direct_store} (dual_copy L0C->UB + dual-AIV row max -> GM)",
         ]
     )
+
+
+def build_rowmax_bf16_gemm(m, n, k, config):
+    """Build BF16 NT GEMM: L0C->UB via dual_copy, dual-AIV SimdVF row-max, atomic_max store to [M, 1] GM."""
+    import tilelang
+    import tilelang.ascend.language as T
+
+    from examples.ascend.deepgemm.config import Major
+    from examples.ascend.deepgemm.kernels.common import COMPILE_FLAGS, physical_shape
+    from examples.ascend.deepgemm.kernels.compute import make_compute
+    from examples.ascend.deepgemm.kernels.copy import make_gm_to_l1_copy
+
+    assert m is not None and m % config.block_m == 0, "m must be statically divisible by block_m for dual_copy"
+    assert n is not None and n % config.block_n == 0, "n must be statically divisible by block_n"
+    assert config.mad_m % 2 == 0 and config.mad_n == 128
+
+    BLOCK_M, BLOCK_N, BLOCK_K = config.block_m, config.block_n, config.block_k
+    MAD_M, MAD_N, MAD_K = config.mad_m, config.mad_n, config.mad_k
+    HALF_MAD_M = MAD_M // 2
+    num_mad_m_tiles = BLOCK_M // MAD_M
+    num_mad_n_tiles = BLOCK_N // MAD_N
+    epilogue_versions = (config.num_epilogue_stages, "auto")
+
+    copy_a = make_gm_to_l1_copy(Major.K, config.l2_ctrl_a)
+    copy_b = make_gm_to_l1_copy(Major.K, config.l2_ctrl_b)
+    compute_k_block = make_compute(config, Major.K, Major.K)
+
+    def tensor(name, shape, dtype):
+        strides = (T.dynamic(f"{name}_outer_stride", dtype="int64"), 1)
+        return T.StridedTensor(shape, strides, dtype)
+
+    a_type = tensor("a", physical_shape(m, k, Major.K), "bfloat16")
+    b_type = tensor("b", physical_shape(n, k, Major.K), "bfloat16")
+    d_type = tensor("d", (m, 1), "float32")
+
+    @tilelang.jit(compile_flags=COMPILE_FLAGS)
+    def _compile():
+        @T.prim_func
+        def kernel(gm_a: a_type, gm_b: b_type, gm_d: d_type):
+            with T.MixedKernel(config.num_blocks) as (block_idx, _sid):
+                scheduler = T.AscendTileScheduler(
+                    block_m=BLOCK_M,
+                    block_n=BLOCK_N,
+                    num_cores=config.num_blocks,
+                    shape_m=m,
+                    shape_n=n,
+                )
+                l1a = T.alloc_l1(physical_shape(BLOCK_M, BLOCK_K, Major.K), "bfloat16")
+                l1b = T.alloc_l1(physical_shape(BLOCK_N, BLOCK_K, Major.K), "bfloat16")
+                l0a = T.alloc_l0a((MAD_M, MAD_K), "bfloat16")
+                l0b = T.alloc_l0b((MAD_N, MAD_K), "bfloat16")
+                l0c = T.alloc_l0c((num_mad_m_tiles, num_mad_n_tiles, MAD_M, MAD_N), "float32")
+                epilogue_ub = T.alloc_shared((HALF_MAD_M, MAD_N), "float32")
+                max_ub = T.alloc_shared((HALF_MAD_M, 1), "float32")
+                T.annotate_buffer_versions(
+                    {
+                        l1a: config.num_l1_stages,
+                        l1b: config.num_l1_stages,
+                        l0a: config.num_l0_stages,
+                        l0b: config.num_l0_stages,
+                        epilogue_ub: epilogue_versions,
+                        max_ub: epilogue_versions,
+                    }
+                )
+
+                T.set_mmad_direction("n")
+                T.set_atomic("max", "float32")
+                scheduler.init(block_idx)
+                while scheduler.valid():
+                    num_k_blocks = T.ceildiv(k, BLOCK_K)
+                    m_idx, n_idx, actual_m, actual_n = scheduler.tile()
+                    for k_block_idx in range(num_k_blocks):
+                        k_idx = k_block_idx * BLOCK_K
+                        actual_k = T.min(k - k_idx, BLOCK_K)
+                        with T.Task():
+                            copy_a(gm_a, l1a, m_idx, k_idx, actual_m, actual_k, 0)
+                            copy_b(gm_b, l1b, n_idx, k_idx, actual_n, actual_k, 0)
+                        compute_k_block(l1a, l1b, l0a, l0b, l0c, k_block_idx, num_k_blocks, actual_m, actual_n, actual_k)
+                    with T.Stage(0):
+                        for m_mad_tile_idx in T.Unroll(num_mad_m_tiles, explicit=True):
+                            m_mad_idx = m_mad_tile_idx * MAD_M
+                            for n_mad_tile_idx in T.Unroll(num_mad_n_tiles, explicit=True):
+                                for _ in T.serial(1):
+                                    T.assume_no_conflict(gm_d)
+                                    # Dual-copy L0C -> UB: AIV0 receives rows [0:HALF_MAD_M], AIV1 receives [HALF_MAD_M:MAD_M].
+                                    T.dual_copy(
+                                        l0c[m_mad_tile_idx, n_mad_tile_idx, 0:MAD_M, 0:MAD_N],
+                                        epilogue_ub[0:HALF_MAD_M, 0:MAD_N],
+                                        unit_flag_ctrl=3,
+                                    )
+                                    with T.SimdVF():
+                                        mask_full = T.simd.pset(32, "PAT_ALL")
+                                        mask_one = T.simd.pset(32, "PAT_VL1")
+                                        for r in T.serial(HALF_MAD_M):
+                                            v0 = T.simd.vld(epilogue_ub[r, 0], "NORM")
+                                            v1 = T.simd.vld(epilogue_ub[r, 64], "NORM")
+                                            row_max = T.simd.vcmax(T.simd.vmax(v0, v1, mask_full), mask_full)
+                                            T.simd.vsts(max_ub[r, 0], row_max, mask_one, "ONEPT_B32")
+                                    T.dual_copy(
+                                        max_ub[0:HALF_MAD_M, 0:1],
+                                        gm_d[m_idx + m_mad_idx : m_idx + m_mad_idx + MAD_M, 0:1],
+                                        l2_cache_ctrl=config.l2_ctrl_store_cd,
+                                    )
+                    scheduler.next_block()
+                T.set_atomic_none()
+
+        return kernel
+
+    return _compile()
 
 
 def build_command(
@@ -219,22 +335,19 @@ def build_simulator_command(
 
 
 def run_worker(*, warmup: int = 3, repeat: int = 1, flush_l2: bool = True) -> None:
-    """Compile and execute bf16_gemm_nt (4096x4096x256) inside `msprof op` / `msprof op simulator`."""
-    from examples.ascend.deepgemm.config import GemmType, Major
-    from examples.ascend.deepgemm.kernels import build_bf16_gemm
-
+    """Compile and execute row-max bf16_gemm_nt (4096x4096x256 -> [4096, 1]) inside `msprof op`."""
     device = torch.device("npu", torch.npu.current_device())
     num_cores = int(os.environ.get("DEEPGEMM_NUM_CORES", str(torch.npu.get_device_properties(device.index).cube_core_num)))
     cfg = resolve_heuristic_config(num_cores)
-    # Match dense bf16_gemm_nt default (`compiled_dims="nk"`): dynamic M, static N & K.
-    kernel = build_bf16_gemm(None, N, K, Major.K, Major.K, "bfloat16", False, cfg, "identity", GemmType.Normal)
+    kernel = build_rowmax_bf16_gemm(M, N, K, cfg)
 
     gen = torch.Generator().manual_seed(0)
     a_cpu = torch.randint(-2, 3, (M, K), generator=gen, dtype=torch.int32).to(torch.bfloat16)
     b_cpu = torch.randint(-2, 3, (N, K), generator=gen, dtype=torch.int32).to(torch.bfloat16)
     a = a_cpu.to(device)
     b = b_cpu.to(device)
-    d = torch.empty((M, N), device=device, dtype=torch.bfloat16)
+    neg_inf = torch.full((M, 1), float("-inf"), dtype=torch.float32)
+    d = neg_inf.to(device)
 
     cache_buf = None
     if flush_l2:
@@ -245,22 +358,24 @@ def run_worker(*, warmup: int = 3, repeat: int = 1, flush_l2: bool = True) -> No
     verify = os.environ.get("DEEPGEMM_VERIFY", "1") != "0"
     verified = False
     for idx in range(warmup):
-        kernel(a, b, d, 1.0)
+        d.copy_(neg_inf)
+        kernel(a, b, d)
         if verify and idx == 0:
             torch.npu.synchronize(device)
-            expected = (a_cpu.float() @ b_cpu.float().T).bfloat16()
+            expected = (a_cpu.float() @ b_cpu.float().T).max(dim=1, keepdim=True).values
             torch.testing.assert_close(d.cpu(), expected, rtol=1e-2, atol=1e-2)
             verified = True
     torch.npu.synchronize(device)
 
     for _ in range(repeat):
+        d.copy_(neg_inf)
         if cache_buf is not None:
             cache_buf.view(-1, 4096).sum(dim=1, dtype=cache_buf.dtype)
-        kernel(a, b, d, 1.0)
+        kernel(a, b, d)
     torch.npu.synchronize(device)
 
     if verify and not verified:
-        expected = (a_cpu.float() @ b_cpu.float().T).bfloat16()
+        expected = (a_cpu.float() @ b_cpu.float().T).max(dim=1, keepdim=True).values
         torch.testing.assert_close(d.cpu(), expected, rtol=1e-2, atol=1e-2)
 
 
@@ -341,10 +456,17 @@ def test_bf16_4096x4096x256_mfu_formula_and_command():
     assert abs(mfu - (flops / 100e-6 / 1e12) / peak) < 1e-9
 
     total_bytes = _bf16_gemm_bytes(M, N, K)
-    assert total_bytes == 37_748_736.0
+    assert total_bytes == float((M * K + N * K) * 2 + M * 4)
     bw_gbps, bwu = _compute_bwu(total_bytes, 100.0, DEFAULT_PEAK_BW_GBPS)
     assert abs(bw_gbps - (total_bytes / 100e-6 / 1e9)) < 1e-9
     assert abs(bwu - bw_gbps / DEFAULT_PEAK_BW_GBPS) < 1e-9
+
+    # Verify 256x256x128 dual_copy + row-max SRAM budget.
+    assert (256 + 256) * 128 * 2 * 3 <= 512 * 1024
+    assert 256 * 64 * 2 * 2 <= 64 * 1024
+    assert 128 * 64 * 2 * 2 <= 64 * 1024
+    assert 256 * 256 * 4 <= 256 * 1024
+    assert (128 * 128 * 4 + 128 * 4) * 2 <= 256 * 1024
 
     cmd = build_command(output_dir=Path("/tmp/test_bf16_4096x4096x256"))
     assert cmd[:2] == ["msprof", "op"]
