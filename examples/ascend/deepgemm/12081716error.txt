@@ -1,272 +1,160 @@
-============================================================================================================================== FAILURES ==============================================================================================================================
-__________________________________________________________________________________________________________________ test_bf16_4096x4096x128_col0_mfu __________________________________________________________________________________________________________________
+root@44c49407f708:/home/x00933219/tilelang-tzx/tilelang-asc# python examples/ascend/example_bf16_gemm_4096x4096x128.py 
+grep: write error: Broken pipe
+Loading tilelang libs from dev root: /home/x00933219/tilelang-tzx/tilelang-asc/build
+2026-12-11 16:54:27  [TileLang:tilelang.language.eager.builder:CRITICAL] (builder.py:1787): Failed to build prim_func from kernel
+args={'gm_a': gm_a, 'gm_b': gm_b, 'gm_d': gm_d}
+source=def make_closure(BLOCK_K, BLOCK_M, BLOCK_N, HALF_MAD_M, MAD_K, MAD_M, MAD_N, T, _clamp, compute_k_block, config, epilogue_versions, num_k_blocks, num_mad_m_tiles, num_mad_n_tiles):
 
-    @requires_ascend
-    def test_bf16_4096x4096x128_col0_mfu():
-        """Run `msprof op` on col-0 UB->GM bf16_gemm_nt (M=4096, N=4096, K=128 -> [4096, 1])."""
-        if shutil.which("msprof") is None:
-            msg = "`msprof` CLI not found in PATH"
-            if pytest is not None:
-                pytest.skip(msg)
-            raise unittest.SkipTest(msg)
-    
-        warmup = int(os.environ.get("DEEPGEMM_MSPROF_WARMUP", "3"))
-        launch_count = int(os.environ.get("DEEPGEMM_MSPROF_LAUNCH_COUNT", "1"))
-        aic_metrics = os.environ.get("DEEPGEMM_MSPROF_METRICS", "Default")
-        kernel_name = os.environ.get("DEEPGEMM_MSPROF_KERNEL_NAME", "kernel")
-        flush_l2 = os.environ.get("DEEPGEMM_MSPROF_FLUSH_L2", "1") != "0"
-        keep_raw = os.environ.get("DEEPGEMM_MSPROF_KEEP_RAW", "0") == "1"
-        out_dir = Path(os.environ.get("DEEPGEMM_MSPROF_OUT_DIR", str(DEFAULT_MSPROF_OUT_DIR)))
-        if out_dir.resolve() != THIS_DIR.resolve() and out_dir.exists():
-            shutil.rmtree(out_dir)
-        out_dir.mkdir(parents=True, exist_ok=True)
-    
-        device = torch.device("npu", torch.npu.current_device())
-        num_cores = int(os.environ.get("DEEPGEMM_NUM_CORES", str(torch.npu.get_device_properties(device.index).cube_core_num)))
-        cfg = resolve_heuristic_config(num_cores, direct_store=False, l2_ctrl_store_cd=2)
-        clock_mhz = _aic_clock_mhz()
-        peak_bf16_tflops = _peak_bf16_tflops(num_cores, clock_mhz)
-        peak_bw_gbps = _peak_bw_gbps()
-        flops = 2.0 * M * N * K
-        total_bytes = _bf16_col0_gemm_bytes(M, N, K)
-    
-        cmd = build_command(
-            output_dir=out_dir,
-            warmup=warmup,
-            launch_count=launch_count,
-            aic_metrics=aic_metrics,
-            kernel_name=kernel_name,
-            flush_l2=flush_l2,
-        )
-        proc = subprocess.run(cmd, capture_output=True, text=True)
-        if proc.returncode != 0:
-            raise RuntimeError(
-                f"msprof op failed (exit {proc.returncode}):\n"
-                f"CMD: {' '.join(cmd)}\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
-            )
-    
-        try:
->           metrics = parse_msprof_op_output(out_dir, proc.stdout)
-                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    def kernel(__tb):
+        __tb_fl = '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/example_bf16_gemm_4096x4096x128.py'
+        __tb_fn = 'kernel'
+        __tb.set_fileline(__tb_fl, 279, __tb_fn)
 
-examples/ascend/deepgemm/test_bf16_4096x4096x128_col0_mfu.py:493: 
-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
-
-output_dir = PosixPath('/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128_col0')
-stdout_text = '[WARN]  Currently, the root permission is used, which is unrecommended. Please ensure the security of the execution e...e dump output.\n[ERROR] Profiling data parse failed. Please check\n[INFO]  Op profiling finish. Welcome to next use.\n'
-
-    def parse_msprof_op_output(output_dir: Path, stdout_text: str = "") -> MsprofOpMetrics:
-        """Parse duration and pipe ratios from `msprof op` OPPROF CSV artifacts."""
-        opprof_dirs = sorted(output_dir.glob("OPPROF_*"))
-        search_root = opprof_dirs[-1] if opprof_dirs else output_dir
-    
-        duration_us: float | None = None
-        block_dim = ""
-        aic_mac_ratio: float | None = None
-        aic_scalar_ratio: float | None = None
-        aic_mte2_ratio: float | None = None
-        aic_fixpipe_ratio: float | None = None
-    
-        basic_candidates = (
-            "Task Duration(us)",
-            "Op Duration(us)",
-            "Duration(us)",
-            "task_duration(us)",
-            "duration(us)",
-        )
-        for csv_path in sorted(search_root.rglob("*.csv")):
-            name_low = csv_path.name.lower()
-            with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
-                rows = list(csv.DictReader(f))
-            if not rows:
-                continue
-    
-            if any(tag in name_low for tag in ("opbasicinfo", "op_basic_info", "op_summary")):
-                durations = [d for row in rows if (d := _pick_column(row, basic_candidates)) is not None and d > 0]
-                if durations:
-                    duration_us = sum(durations) / len(durations)
-                for row in rows:
-                    lowered = {k.strip().lower(): v for k, v in row.items() if k is not None}
-                    for key in ("block dim", "block_dim", "mix block dim"):
-                        if lowered.get(key):
-                            block_dim = lowered[key].strip()
-                            break
-                    if block_dim:
-                        break
-    
-            if any(tag in name_low for tag in ("pipeutilization", "pipe_utilization", "op_summary", "arithmetic")):
-                mac_vals = [v for r in rows if (v := _pick_column(r, ("aic_mac_ratio", "mac_ratio"))) is not None]
-                scalar_vals = [v for r in rows if (v := _pick_column(r, ("aic_scalar_ratio", "scalar_ratio"))) is not None]
-                mte2_vals = [v for r in rows if (v := _pick_column(r, ("aic_mte2_ratio", "mte2_ratio"))) is not None]
-                fixp_vals = [v for r in rows if (v := _pick_column(r, ("aic_fixpipe_ratio", "fixpipe_ratio"))) is not None]
-                if mac_vals:
-                    aic_mac_ratio = sum(mac_vals) / len(mac_vals)
-                if scalar_vals:
-                    aic_scalar_ratio = sum(scalar_vals) / len(scalar_vals)
-                if mte2_vals:
-                    aic_mte2_ratio = sum(mte2_vals) / len(mte2_vals)
-                if fixp_vals:
-                    aic_fixpipe_ratio = sum(fixp_vals) / len(fixp_vals)
-    
-        if duration_us is None and stdout_text:
-            match = re.search(r"(?:Task|Op)?\s*Duration\s*\(us\)\s*[:=|\t ]+([0-9]+(?:\.[0-9]+)?)", stdout_text, re.I)
-            if match:
-                duration_us = float(match.group(1))
-    
-        if duration_us is None or duration_us <= 0:
->           raise RuntimeError(
-                f"Failed to parse positive kernel duration from msprof op output under {search_root}. "
-                f"Found CSVs: {[str(p.relative_to(output_dir)) for p in output_dir.rglob('*.csv')]}"
-            )
-E           RuntimeError: Failed to parse positive kernel duration from msprof op output under /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128_col0/OPPROF_20261210182121_OENKVPDOXMKZAGED. Found CSVs: []
-
-examples/ascend/deepgemm/test_fp8_gemm_nt_msprof_op.py:243: RuntimeError
-
-The above exception was the direct cause of the following exception:
-
-    @requires_ascend
-    def test_bf16_4096x4096x128_col0_mfu():
-        """Run `msprof op` on col-0 UB->GM bf16_gemm_nt (M=4096, N=4096, K=128 -> [4096, 1])."""
-        if shutil.which("msprof") is None:
-            msg = "`msprof` CLI not found in PATH"
-            if pytest is not None:
-                pytest.skip(msg)
-            raise unittest.SkipTest(msg)
-    
-        warmup = int(os.environ.get("DEEPGEMM_MSPROF_WARMUP", "3"))
-        launch_count = int(os.environ.get("DEEPGEMM_MSPROF_LAUNCH_COUNT", "1"))
-        aic_metrics = os.environ.get("DEEPGEMM_MSPROF_METRICS", "Default")
-        kernel_name = os.environ.get("DEEPGEMM_MSPROF_KERNEL_NAME", "kernel")
-        flush_l2 = os.environ.get("DEEPGEMM_MSPROF_FLUSH_L2", "1") != "0"
-        keep_raw = os.environ.get("DEEPGEMM_MSPROF_KEEP_RAW", "0") == "1"
-        out_dir = Path(os.environ.get("DEEPGEMM_MSPROF_OUT_DIR", str(DEFAULT_MSPROF_OUT_DIR)))
-        if out_dir.resolve() != THIS_DIR.resolve() and out_dir.exists():
-            shutil.rmtree(out_dir)
-        out_dir.mkdir(parents=True, exist_ok=True)
-    
-        device = torch.device("npu", torch.npu.current_device())
-        num_cores = int(os.environ.get("DEEPGEMM_NUM_CORES", str(torch.npu.get_device_properties(device.index).cube_core_num)))
-        cfg = resolve_heuristic_config(num_cores, direct_store=False, l2_ctrl_store_cd=2)
-        clock_mhz = _aic_clock_mhz()
-        peak_bf16_tflops = _peak_bf16_tflops(num_cores, clock_mhz)
-        peak_bw_gbps = _peak_bw_gbps()
-        flops = 2.0 * M * N * K
-        total_bytes = _bf16_col0_gemm_bytes(M, N, K)
-    
-        cmd = build_command(
-            output_dir=out_dir,
-            warmup=warmup,
-            launch_count=launch_count,
-            aic_metrics=aic_metrics,
-            kernel_name=kernel_name,
-            flush_l2=flush_l2,
-        )
-        proc = subprocess.run(cmd, capture_output=True, text=True)
-        if proc.returncode != 0:
-            raise RuntimeError(
-                f"msprof op failed (exit {proc.returncode}):\n"
-                f"CMD: {' '.join(cmd)}\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
-            )
-    
-        try:
-            metrics = parse_msprof_op_output(out_dir, proc.stdout)
-        except RuntimeError as exc:
->           raise RuntimeError(
-                f"{exc}\nCMD: {' '.join(cmd)}\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
-            ) from exc
-E           RuntimeError: Failed to parse positive kernel duration from msprof op output under /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128_col0/OPPROF_20261210182121_OENKVPDOXMKZAGED. Found CSVs: []
-E           CMD: msprof op --aic-metrics=Default --kernel-name=kernel --launch-count=1 --launch-skip-before-match=3 --replay-mode=kernel --output=/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128_col0 /usr/local/python3.12.14/bin/python /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/test_bf16_4096x4096x128_col0_mfu.py --worker --warmup 3 --repeat 1
-E           STDOUT:
-E           [WARN]  Currently, the root permission is used, which is unrecommended. Please ensure the security of the execution environment and programs.
-E           [INFO]  Op profiling analysis start.
-E           [INFO]  Running device task: DeviceProf
-E           [ERROR] 2026-12-10-18:21:27 (PID:275189, Device:-1, RankID:-1) ERR99999 UNKNOWN applicaiton exception
-E           [WARN]  Child process exited with return value 1
-E           [ERROR] Get profiling data failed.
-E           [WARN]  Profiling running finished. May cause generating performance files to fail.
-E           [WARN]  Running task failed, data parsing start
-E           [WARN]  No profiling data matched --kernel-name=kernel. All kernels were filtered out or no matching dump was generated. Please confirm the kernel name or wildcard pattern.
-E           [WARN]  Profiling results are empty. No kernel profiling data was generated. Please check the dump output.
-E           [ERROR] Profiling data parse failed. Please check
-E           [INFO]  Op profiling finish. Welcome to next use.
-E           
-E           STDERR:
-E           =================================================================
-E                              >>>>>   MindStudio   <<<<<
-E               THE END-TO-END TOOLCHAIN TO UNLEASH HUAWEI ASCEND COMPUTE
-E           =================================================================
-E           
-E           grep: write error: Broken pipe
-E           Loading tilelang libs from dev root: /home/x00933219/tilelang-tzx/tilelang-asc/build
-E           Traceback (most recent call last):
-E             File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/test_bf16_4096x4096x128_col0_mfu.py", line 552, in <module>
-E               run_worker(warmup=cli.warmup, repeat=cli.repeat, flush_l2=not cli.no_flush_l2)
-E             File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/test_bf16_4096x4096x128_col0_mfu.py", line 319, in run_worker
-E               kernel = build_col0_bf16_gemm(None, N, K, cfg)
-E                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E             File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/test_bf16_4096x4096x128_col0_mfu.py", line 234, in build_col0_bf16_gemm
-E               return _compile()
-E                      ^^^^^^^^^^
-E             File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/jit/__init__.py", line 555, in __call__
-E               kernel = self.compile(*args, **kwargs)
-E                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E             File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/jit/__init__.py", line 469, in compile
-E               prim_func = self.get_tir(*args, **kwargs)
-E                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E             File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/jit/__init__.py", line 390, in get_tir
-E               tir = self.func(*args, **kwargs)
-E                     ^^^^^^^^^^^^^^^^^^^^^^^^^^
-E             File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/language/eager/builder.py", line 1709, in __call__
-E               return self.get_tir(*args, **kwargs)
-E                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E             File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/language/eager/builder.py", line 1698, in get_tir
-E               template = self._build_tir_template(*args, **kwargs)
-E                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E             File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/language/eager/builder.py", line 1665, in _build_tir_template
-E               return TirTemplate.from_lazy_style(self.orig_func.__name__, self.orig_func(*args, **kwargs))
-E                                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E             File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/test_bf16_4096x4096x128_col0_mfu.py", line 167, in _compile
-E               @T.prim_func
-E                ^^^^^^^^^^^
-E             File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/language/eager/builder.py", line 1790, in prim_func
-E               return impl(func) if func is not None else impl
-E                      ^^^^^^^^^^
-E             File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/language/eager/builder.py", line 1754, in impl
-E               func_annot = get_type_hints(func)
-E                            ^^^^^^^^^^^^^^^^^^^^
-E             File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/language/eager/builder.py", line 1171, in get_type_hints
-E               hints[name] = _eval_type(value, globalns=globalns, localns=localns)
-E                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E             File "/usr/local/python3.12.14/lib/python3.12/typing.py", line 415, in _eval_type
-E               return t._evaluate(globalns, localns, type_params, recursive_guard=recursive_guard)
-E                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E             File "/usr/local/python3.12.14/lib/python3.12/typing.py", line 947, in _evaluate
-E               eval(self.__forward_code__, globalns, localns),
-E               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E             File "<string>", line 1, in <module>
-E           NameError: name 'a_type' is not defined. Did you mean: 'type'?
-
-examples/ascend/deepgemm/test_bf16_4096x4096x128_col0_mfu.py:495: RuntimeError
-========================================================================================================================== warnings summary ==========================================================================================================================
-3rdparty/tvm/python/tvm/testing/utils.py:630
-  /home/x00933219/tilelang-tzx/tilelang-asc/3rdparty/tvm/python/tvm/testing/utils.py:630: PytestUnknownMarkWarning: Unknown pytest.mark.ascend - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
-    yield getattr(pytest.mark, self.name)
-
--- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-======================================================================================================================== fixture duration top ========================================================================================================================
-total          name                                                                                  num med            max           
-       0:00:00 grand total                                                                             0        0:00:00        0:00:00
-======================================================================================================================= test call duration top =======================================================================================================================
-total          name                                                                                  num med            max           
-0:00:10.583871 ascend/deepgemm/test_bf16_4096x4096x128_col0_mfu.py::test_bf16_4096x4096x128_col0_mfu   1 0:00:10.583871 0:00:10.583871
-0:00:10.583871 grand total                                                                             1 0:00:10.583871 0:00:10.583871
-====================================================================================================================== test setup duration top =======================================================================================================================
-total          name                                                                                  num med            max           
-0:00:00.000141 grand total                                                                             1 0:00:00.000141 0:00:00.000141
-===================================================================================================================== test teardown duration top =====================================================================================================================
-total          name                                                                                  num med            max           
-0:00:00.000067 grand total                                                                             1 0:00:00.000067 0:00:00.000067
-====================================================================================================================== short test summary info =======================================================================================================================
-FAILED examples/ascend/deepgemm/test_bf16_4096x4096x128_col0_mfu.py::test_bf16_4096x4096x128_col0_mfu - RuntimeError: Failed to parse positive kernel duration from msprof op output under /home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/deepgemm/msprof_op_bf16_4096x4096x128_col0/OPPROF_20261210182121_OENKVPDOXMKZAGED. Found CSVs: []
-============================================================================================================ 1 failed, 2 deselected, 1 warning in 10.87s =============================================================================================================
-root@44c49407f708:/home/x00933219/tilelang-tzx/tilelang-asc# 
+        def kernel(gm_a, gm_b, gm_d, **__kwargs):
+            __tb.set_fileline(__tb_fl, 280, __tb_fn)
+            gm_a = __tb.arg('gm_a', gm_a)
+            __tb.set_fileline(__tb_fl, 281, __tb_fn)
+            gm_b = __tb.arg('gm_b', gm_b)
+            __tb.set_fileline(__tb_fl, 282, __tb_fn)
+            gm_d = __tb.arg('gm_d', gm_d)
+            __tb.set_fileline(__tb_fl, 1, __tb_fn)
+            if __tb.skip_kernel_ctx():
+                __tb.set_fileline(__tb_fl, 1, __tb_fn)
+                return
+            __tb.set_fileline(__tb_fl, 284, __tb_fn)
+            with __tb.ctx_with(__tb.resolve_call(__tb.rval('T', T).MixedKernel)(__tb.rval('config', config).num_blocks)) as (block_idx, _sid):
+                __tb.set_fileline(__tb_fl, 285, __tb_fn)
+                scheduler = __tb.bind('scheduler', __tb.resolve_call(__tb.rval('T', T).AscendTileScheduler)(block_m=__tb.rval('BLOCK_M', BLOCK_M), block_n=__tb.rval('BLOCK_N', BLOCK_N), num_cores=__tb.rval('config', config).num_blocks, shape_m=__tb.rval('M', M), shape_n=__tb.rval('N', N)))
+                __tb.set_fileline(__tb_fl, 292, __tb_fn)
+                l1a = __tb.bind('l1a', __tb.resolve_call(__tb.rval('T', T).alloc_l1)((__tb.rval('BLOCK_M', BLOCK_M), __tb.rval('BLOCK_K', BLOCK_K)), 'bfloat16'))
+                __tb.set_fileline(__tb_fl, 293, __tb_fn)
+                l1b = __tb.bind('l1b', __tb.resolve_call(__tb.rval('T', T).alloc_l1)((__tb.rval('BLOCK_N', BLOCK_N), __tb.rval('BLOCK_K', BLOCK_K)), 'bfloat16'))
+                __tb.set_fileline(__tb_fl, 294, __tb_fn)
+                l0a = __tb.bind('l0a', __tb.resolve_call(__tb.rval('T', T).alloc_l0a)((__tb.rval('MAD_M', MAD_M), __tb.rval('MAD_K', MAD_K)), 'bfloat16'))
+                __tb.set_fileline(__tb_fl, 295, __tb_fn)
+                l0b = __tb.bind('l0b', __tb.resolve_call(__tb.rval('T', T).alloc_l0b)((__tb.rval('MAD_N', MAD_N), __tb.rval('MAD_K', MAD_K)), 'bfloat16'))
+                __tb.set_fileline(__tb_fl, 296, __tb_fn)
+                l0c = __tb.bind('l0c', __tb.resolve_call(__tb.rval('T', T).alloc_l0c)((__tb.rval('num_mad_m_tiles', num_mad_m_tiles), __tb.rval('num_mad_n_tiles', num_mad_n_tiles), __tb.rval('MAD_M', MAD_M), __tb.rval('MAD_N', MAD_N)), 'float32'))
+                __tb.set_fileline(__tb_fl, 298, __tb_fn)
+                epilogue_ub = __tb.bind('epilogue_ub', __tb.resolve_call(__tb.rval('T', T).alloc_shared)((__tb.rval('HALF_MAD_M', HALF_MAD_M), __tb.rval('MAD_N', MAD_N)), 'float32'))
+                __tb.set_fileline(__tb_fl, 299, __tb_fn)
+                max_ub = __tb.bind('max_ub', __tb.resolve_call(__tb.rval('T', T).alloc_shared)((__tb.rval('HALF_MAD_M', HALF_MAD_M), 1), 'float32'))
+                __tb.set_fileline(__tb_fl, 300, __tb_fn)
+                __tb.eval(__tb.resolve_call(__tb.rval('T', T).annotate_buffer_versions)({__tb.rval('l1a', l1a): __tb.rval('config', config).num_l1_stages, __tb.rval('l1b', l1b): __tb.rval('config', config).num_l1_stages, __tb.rval('l0a', l0a): __tb.rval('config', config).num_l0_stages, __tb.rval('l0b', l0b): __tb.rval('config', config).num_l0_stages, __tb.rval('epilogue_ub', epilogue_ub): __tb.rval('epilogue_versions', epilogue_versions), __tb.rval('max_ub', max_ub): __tb.rval('epilogue_versions', epilogue_versions)}))
+                __tb.set_fileline(__tb_fl, 311, __tb_fn)
+                __tb.eval(__tb.resolve_call(__tb.rval('T', T).set_mmad_direction)('n'))
+                __tb.set_fileline(__tb_fl, 312, __tb_fn)
+                __tb.eval(__tb.resolve_call(__tb.rval('T', T).set_atomic)('max', 'float32'))
+                __tb.set_fileline(__tb_fl, 313, __tb_fn)
+                __tb.eval(__tb.resolve_call(__tb.rval('scheduler', scheduler).init)(__tb.rval('block_idx', block_idx)))
+                __tb.set_fileline(__tb_fl, 314, __tb_fn)
+                for _ in __tb.ctx_while(lambda: __tb.resolve_call(__tb.rval('scheduler', scheduler).valid)()):
+                    __0, __1, __2, __3 = __tb.unwrap_value(__tb.resolve_call(__tb.rval('scheduler', scheduler).tile)())
+                    __tb.set_fileline(__tb_fl, 315, __tb_fn)
+                    __0, __1, __2, __3 = (__tb.bind('_', __0), __tb.bind('_', __1), __tb.bind('_', __2), __tb.bind('_', __3))
+                    __tb.set_fileline(__tb_fl, 315, __tb_fn)
+                    m_idx, n_idx, actual_m, actual_n = (__tb.bind('m_idx', __0), __tb.bind('n_idx', __1), __tb.bind('actual_m', __2), __tb.bind('actual_n', __3))
+                    __tb.set_fileline(__tb_fl, 316, __tb_fn)
+                    for __4 in __tb.ctx_for(__tb.iter_call(__tb.resolve_call(__tb.rval('range', range)), __tb.rval('num_k_blocks', num_k_blocks))):
+                        __tb.set_fileline(__tb_fl, 316, __tb_fn)
+                        k_block_idx = __tb.bind('k_block_idx', __4, loop_target=True)
+                        __tb.set_fileline(__tb_fl, 317, __tb_fn)
+                        k_idx = __tb.bind('k_idx', __tb.rval('k_block_idx', k_block_idx) * __tb.rval('BLOCK_K', BLOCK_K))
+                        __tb.set_fileline(__tb_fl, 318, __tb_fn)
+                        actual_k = __tb.bind('actual_k', __tb.resolve_call(__tb.rval('T', T).min)(__tb.rval('K', K) - __tb.rval('k_idx', k_idx), __tb.rval('BLOCK_K', BLOCK_K)))
+                        __tb.set_fileline(__tb_fl, 319, __tb_fn)
+                        with __tb.ctx_with(__tb.resolve_call(__tb.rval('T', T).Task)()):
+                            __tb.set_fileline(__tb_fl, 320, __tb_fn)
+                            __tb.eval(__tb.resolve_call(__tb.rval('T', T).copy)(__tb.rval('gm_a', gm_a)[__tb.rval('m_idx', m_idx):__tb.rval('m_idx', m_idx) + __tb.rval('actual_m', actual_m), __tb.rval('k_idx', k_idx):__tb.rval('k_idx', k_idx) + __tb.rval('actual_k', actual_k)], __tb.rval('l1a', l1a)[0:__tb.rval('actual_m', actual_m), 0:__tb.rval('actual_k', actual_k)], l2_cache_ctrl=__tb.rval('config', config).l2_ctrl_a))
+                            __tb.set_fileline(__tb_fl, 325, __tb_fn)
+                            __tb.eval(__tb.resolve_call(__tb.rval('T', T).copy)(__tb.rval('gm_b', gm_b)[__tb.rval('n_idx', n_idx):__tb.rval('n_idx', n_idx) + __tb.rval('actual_n', actual_n), __tb.rval('k_idx', k_idx):__tb.rval('k_idx', k_idx) + __tb.rval('actual_k', actual_k)], __tb.rval('l1b', l1b)[0:__tb.rval('actual_n', actual_n), 0:__tb.rval('actual_k', actual_k)], l2_cache_ctrl=__tb.rval('config', config).l2_ctrl_b))
+                        __tb.set_fileline(__tb_fl, 330, __tb_fn)
+                        __tb.eval(__tb.resolve_call(__tb.rval('compute_k_block', compute_k_block))(__tb.rval('l1a', l1a), __tb.rval('l1b', l1b), __tb.rval('l0a', l0a), __tb.rval('l0b', l0b), __tb.rval('l0c', l0c), __tb.rval('k_block_idx', k_block_idx), __tb.rval('actual_m', actual_m), __tb.rval('actual_n', actual_n), __tb.rval('actual_k', actual_k)))
+                    __tb.set_fileline(__tb_fl, 332, __tb_fn)
+                    with __tb.ctx_with(__tb.resolve_call(__tb.rval('T', T).Stage)(0)):
+                        __tb.set_fileline(__tb_fl, 333, __tb_fn)
+                        for __10 in __tb.ctx_for(__tb.iter_call(__tb.resolve_call(__tb.rval('T', T).Unroll), __tb.rval('num_mad_m_tiles', num_mad_m_tiles), explicit=True)):
+                            __tb.set_fileline(__tb_fl, 333, __tb_fn)
+                            m_mad_tile_idx = __tb.bind('m_mad_tile_idx', __10, loop_target=True)
+                            __tb.set_fileline(__tb_fl, 334, __tb_fn)
+                            m_mad_idx = __tb.bind('m_mad_idx', __tb.rval('m_mad_tile_idx', m_mad_tile_idx) * __tb.rval('MAD_M', MAD_M))
+                            __tb.set_fileline(__tb_fl, 335, __tb_fn)
+                            for __9 in __tb.ctx_if(__tb.rval('m_mad_idx', m_mad_idx) < __tb.rval('actual_m', actual_m)):
+                                __tb.set_fileline(__tb_fl, 335, __tb_fn)
+                                for _ in __tb.ctx_then(__9):
+                                    __tb.set_fileline(__tb_fl, 336, __tb_fn)
+                                    eff_mad_m = __tb.bind('eff_mad_m', __tb.resolve_call(__tb.rval('_clamp', _clamp))(__tb.rval('actual_m', actual_m) - __tb.rval('m_mad_idx', m_mad_idx), 0, __tb.rval('MAD_M', MAD_M)))
+                                    __tb.set_fileline(__tb_fl, 337, __tb_fn)
+                                    half_eff_mad_m = __tb.bind('half_eff_mad_m', __tb.rval('eff_mad_m', eff_mad_m) // 2)
+                                    __tb.set_fileline(__tb_fl, 338, __tb_fn)
+                                    full_eff_mad_m = __tb.bind('full_eff_mad_m', __tb.rval('half_eff_mad_m', half_eff_mad_m) * 2)
+                                    __tb.set_fileline(__tb_fl, 339, __tb_fn)
+                                    for __8 in __tb.ctx_for(__tb.iter_call(__tb.resolve_call(__tb.rval('T', T).Unroll), __tb.rval('num_mad_n_tiles', num_mad_n_tiles), explicit=True)):
+                                        __tb.set_fileline(__tb_fl, 339, __tb_fn)
+                                        n_mad_tile_idx = __tb.bind('n_mad_tile_idx', __8, loop_target=True)
+                                        __tb.set_fileline(__tb_fl, 340, __tb_fn)
+                                        n_mad_idx = __tb.bind('n_mad_idx', __tb.rval('n_mad_tile_idx', n_mad_tile_idx) * __tb.rval('MAD_N', MAD_N))
+                                        __tb.set_fileline(__tb_fl, 341, __tb_fn)
+                                        for __7 in __tb.ctx_if(__tb.rval('n_mad_idx', n_mad_idx) < __tb.rval('actual_n', actual_n)):
+                                            __tb.set_fileline(__tb_fl, 341, __tb_fn)
+                                            for _ in __tb.ctx_then(__7):
+                                                __tb.set_fileline(__tb_fl, 342, __tb_fn)
+                                                for __6 in __tb.ctx_for(__tb.iter_call(__tb.resolve_call(__tb.rval('T', T).serial), 1)):
+                                                    __tb.set_fileline(__tb_fl, 342, __tb_fn)
+                                                    _ = __tb.bind('_', __6, loop_target=True)
+                                                    __tb.set_fileline(__tb_fl, 343, __tb_fn)
+                                                    __tb.eval(__tb.resolve_call(__tb.rval('T', T).assume_no_conflict)(__tb.rval('gm_d', gm_d)))
+                                                    __tb.set_fileline(__tb_fl, 345, __tb_fn)
+                                                    __tb.eval(__tb.resolve_call(__tb.rval('T', T).dual_copy)(__tb.rval('l0c', l0c)[__tb.rval('m_mad_tile_idx', m_mad_tile_idx), __tb.rval('n_mad_tile_idx', n_mad_tile_idx), 0:__tb.rval('full_eff_mad_m', full_eff_mad_m), 0:__tb.rval('MAD_N', MAD_N)], __tb.rval('epilogue_ub', epilogue_ub)[0:__tb.rval('half_eff_mad_m', half_eff_mad_m), 0:__tb.rval('MAD_N', MAD_N)], unit_flag_ctrl=3))
+                                                    __tb.set_fileline(__tb_fl, 350, __tb_fn)
+                                                    with __tb.ctx_with(__tb.resolve_call(__tb.rval('T', T).SimdVF)()):
+                                                        __tb.set_fileline(__tb_fl, 351, __tb_fn)
+                                                        mask_full = __tb.bind('mask_full', __tb.resolve_call(__tb.rval('T', T).simd.pset)(32, 'PAT_ALL'))
+                                                        __tb.set_fileline(__tb_fl, 352, __tb_fn)
+                                                        mask_one = __tb.bind('mask_one', __tb.resolve_call(__tb.rval('T', T).simd.pset)(32, 'PAT_VL1'))
+                                                        __tb.set_fileline(__tb_fl, 353, __tb_fn)
+                                                        for __5 in __tb.ctx_for(__tb.iter_call(__tb.resolve_call(__tb.rval('T', T).serial), __tb.rval('half_eff_mad_m', half_eff_mad_m))):
+                                                            __tb.set_fileline(__tb_fl, 353, __tb_fn)
+                                                            r = __tb.bind('r', __5, loop_target=True)
+                                                            __tb.set_fileline(__tb_fl, 354, __tb_fn)
+                                                            v0 = __tb.bind('v0', __tb.resolve_call(__tb.rval('T', T).simd.vld)(__tb.rval('epilogue_ub', epilogue_ub)[__tb.rval('r', r), 0], 'NORM'))
+                                                            __tb.set_fileline(__tb_fl, 355, __tb_fn)
+                                                            v1 = __tb.bind('v1', __tb.resolve_call(__tb.rval('T', T).simd.vld)(__tb.rval('epilogue_ub', epilogue_ub)[__tb.rval('r', r), 64], 'NORM'))
+                                                            __tb.set_fileline(__tb_fl, 356, __tb_fn)
+                                                            row_max = __tb.bind('row_max', __tb.resolve_call(__tb.rval('T', T).simd.vcmax)(__tb.resolve_call(__tb.rval('T', T).simd.vmax)(__tb.rval('v0', v0), __tb.rval('v1', v1), __tb.rval('mask_full', mask_full)), __tb.rval('mask_full', mask_full)))
+                                                            __tb.set_fileline(__tb_fl, 357, __tb_fn)
+                                                            __tb.eval(__tb.resolve_call(__tb.rval('T', T).simd.vsts)(__tb.rval('max_ub', max_ub)[__tb.rval('r', r), 0], __tb.rval('row_max', row_max), __tb.rval('mask_one', mask_one), 'ONEPT_B32'))
+                                                    __tb.set_fileline(__tb_fl, 358, __tb_fn)
+                                                    __tb.eval(__tb.resolve_call(__tb.rval('T', T).dual_copy)(__tb.rval('max_ub', max_ub)[0:__tb.rval('half_eff_mad_m', half_eff_mad_m), 0:1], __tb.rval('gm_d', gm_d)[__tb.rval('m_idx', m_idx) + __tb.rval('m_mad_idx', m_mad_idx):__tb.rval('m_idx', m_idx) + __tb.rval('m_mad_idx', m_mad_idx) + __tb.rval('full_eff_mad_m', full_eff_mad_m), 0:1], l2_cache_ctrl=__tb.rval('config', config).l2_ctrl_store_cd))
+                    __tb.set_fileline(__tb_fl, 363, __tb_fn)
+                    __tb.eval(__tb.resolve_call(__tb.rval('scheduler', scheduler).next_block)())
+                __tb.set_fileline(__tb_fl, 364, __tb_fn)
+                __tb.eval(__tb.resolve_call(__tb.rval('T', T).set_atomic_none)())
+        return kernel
+    return kernel
+Traceback (most recent call last):
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/example_bf16_gemm_4096x4096x128.py", line 696, in <module>
+    main()
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/example_bf16_gemm_4096x4096x128.py", line 687, in main
+    kernel = build_bf16_gemm_4096x4096x128(cfg)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/example_bf16_gemm_4096x4096x128.py", line 374, in build_bf16_gemm_4096x4096x128
+    prog = bf16_gemm_4096x4096x128_prog(cfg)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/example_bf16_gemm_4096x4096x128.py", line 278, in bf16_gemm_4096x4096x128_prog
+    @T.prim_func
+     ^^^^^^^^^^^
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/language/eager/builder.py", line 1790, in prim_func
+    return impl(func) if func is not None else impl
+           ^^^^^^^^^^
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/language/eager/builder.py", line 1788, in impl
+    raise e
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/language/eager/builder.py", line 1781, in impl
+    ir_gen.gen(builder)(**annot)
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/example_bf16_gemm_4096x4096x128.py", line 358, in kernel
+    T.dual_copy(
+^^^^^^^^^^^^^^^^
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/tilelang/ascend/language/copy_op.py", line 132, in dual_copy
+    raise ValueError(f"Cannot infer dual_copy split direction: src shape {src_shape} vs dst shape {dst_shape}. " + ratio_requirement)
+ValueError: Cannot infer dual_copy split direction: src shape [half_eff_mad_m, 1] vs dst shape [full_eff_mad_m, 1]. Exactly one trailing dimension must be halved.
+[ERROR] 2026-12-11-16:54:28 (PID:355055, Device:-1, RankID:-1) ERR99999 UNKNOWN applicaiton exception
