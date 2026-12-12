@@ -1,7 +1,7 @@
 """FP16 row-max exploration on an Ascend 950PR with 28 Cube cores.
 
-Run from the repo root with python .workspace/bf16-rowmax-128/probe_fp16.py --r11
-Omit --r11 for the original Round 10 geometry sweep.
+Run from the repo root with python .workspace/bf16-rowmax-128/probe_fp16.py --r12
+Use --r11 for Round 11 or omit both switches for the Round 10 geometry sweep.
 The committed FP16 example supplies the kernel, independent checks and L2-flushed
 worker. The older probe supplies msprof invocation and CSV handling only.
 """
@@ -35,6 +35,11 @@ R11 = {
     "E32": "two N128 transfers per reduction, AIV1 first on 160-row strips",
     "E33": "three rotating FP16 UB buffers",
 }
+R12 = {
+    "E30": "baseline, two explicit N128 L0C slots, unit flags 2/3",
+    "E34": "two explicit N128 L0C slots, unit_flag_ctrl=0, events per row group",
+    "E35": "two compiler-rotated N128 L0C slots, unit_flag_ctrl=0, events per slot",
+}
 GM_BYTES = 2 * (4096 * 128 * 2 + 4096)
 
 
@@ -47,7 +52,7 @@ def throughput(us):
     )
 
 
-def worker(name, mode, directory, *, r11=False):
+def worker(name, mode, directory, *, r11=False, r12=False):
     sys.path.insert(0, str(HERE.parents[1]))
     import torch
     from examples.ascend import example_bf16_gemm_rowmax_4096x4096x128 as example
@@ -69,7 +74,7 @@ def worker(name, mode, directory, *, r11=False):
         rowmax_r11.check_order(name, kernel.get_kernel_source())
     if mode == "check":
         example.verify_fp16_rowmax(kernel, device)
-        if r11:
+        if r11 or r12:
             from rowmax_r11 import check_slot_winners
 
             check_slot_winners(kernel, device)
@@ -141,7 +146,7 @@ def trace(folder, name, env, log):
         log("  Parser unavailable. Keep trace.json.gz and tl_kernel.asc for offline analysis.")
 
 
-def compare(out, repeats, diagnostics, summary, stream, *, r11=False):
+def compare(out, repeats, diagnostics, summary, stream, *, r11=False, r12=False):
     def log(line):
         print(line, flush=True)
         print(line, file=summary, flush=True)
@@ -155,8 +160,11 @@ def compare(out, repeats, diagnostics, summary, stream, *, r11=False):
     writer = csv.writer(stream)
     writer.writerow(["variant", "round", "task_us", "block", "strip", "sub_block", *(f + "_us" for f in probe.CORE_FIELDS)])
     log(f"FP16 row-max, 28 Cube cores at nominal 1650 MHz, 1600 GB/s, {GM_BYTES} GM bytes, 80% target {probe.TARGET_US:.4f} us")
-    cases = R11 if r11 else CASES
-    if r11:
+    cases = R12 if r12 else R11 if r11 else CASES
+    baseline = "E30" if r12 else "control"
+    if r12:
+        log("Round 12 compares Cube/FIXP synchronization. All use 160 KiB of L0C, N128 K64, four L0B and two UB slots.")
+    elif r11:
         log("Round 11 tests FIXP issue order, UB reuse and vector reduction. All use N128 K64 L0B x4.")
     else:
         log("Hypothesis: fewer B loads and MMADs (E28), or fewer MMADs and FIXP transfers (E29). E27 isolates L0B depth.")
@@ -166,17 +174,17 @@ def compare(out, repeats, diagnostics, summary, stream, *, r11=False):
         folder = out / name
         folder.mkdir()
         n, k, slots = CASES.get(name, CASES["control"])
-        log(f"{name} {R11[name]}" if r11 else f"{name} N{n} K{k} L0B x{slots}")
+        log(f"{name} {cases[name]}" if r11 or r12 else f"{name} N{n} K{k} L0B x{slots}")
         command = [sys.executable, str(SCRIPT), "--check", name, "--out", str(folder)]
-        if r11:
-            command.append("--r11")
+        if r11 or r12:
+            command.append("--r12" if r12 else "--r11")
         try:
             with (folder / "correctness.log").open("w") as f:
                 subprocess.run(command, env=env, check=True, stdout=f, stderr=subprocess.STDOUT)
         except (subprocess.CalledProcessError, OSError) as exc:
             failure(name, "correctness", exc)
             continue
-        extra = " and four alternating slot-winner checks" if r11 else ""
+        extra = " and four alternating slot-winner checks" if r11 or r12 else ""
         log(f"{name} passed integer, Gaussian and exact negative FP16 rounding checks{extra}")
         times[name] = []
 
@@ -192,12 +200,12 @@ def compare(out, repeats, diagnostics, summary, stream, *, r11=False):
             del times[name]
             return None
 
-    if "control" in times:
-        a = measure("control", "aa-0")
+    if baseline in times:
+        a = measure(baseline, "aa-0")
         if a is not None:
-            b = measure("control", "aa-1")
+            b = measure(baseline, "aa-1")
             if b is not None:
-                log(f"Control A/A spread {abs(a - b):.4f} us ({abs(a - b) / median([a, b]):.2%})")
+                log(f"{baseline} A/A spread {abs(a - b):.4f} us ({abs(a - b) / median([a, b]):.2%})")
     for i in range(repeats):
         order = list(times)
         if i % 2:
@@ -209,16 +217,16 @@ def compare(out, repeats, diagnostics, summary, stream, *, r11=False):
 
     for name, values in times.items():
         log(f"{name} median {throughput(median(values))}  {values}")
-        for ref in ("control", "E27"):
-            if ref not in times or name == ref or name == "control":
+        for ref in (baseline, "E34" if r12 else "E27"):
+            if ref not in times or name == ref or name == baseline:
                 continue
             saved = [a - b for a, b in zip(times[ref], values)]
             log(f"  vs {ref}  {sum(x > 0 for x in saved)}/{repeats} wins, median paired saving {median(saved):+.4f} us")
     if diagnostics and times:
         # Capture the best challenger even if the control wins again.
-        candidates = [name for name in times if not r11 or name != "control"]
+        candidates = [name for name in times if not (r11 or r12) or name != baseline]
         fastest = min(candidates or times, key=lambda name: median(times[name]))
-        for name in dict.fromkeys(["control", fastest]):
+        for name in dict.fromkeys([baseline, fastest]):
             if name in times:
                 try:
                     trace(out / name, name, env, log)
@@ -232,19 +240,21 @@ def compare(out, repeats, diagnostics, summary, stream, *, r11=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--r11", action="store_true", help="Compare FP16 handoff schedules E30-E33 against the control")
+    rounds = parser.add_mutually_exclusive_group()
+    rounds.add_argument("--r11", action="store_true", help="Compare FP16 handoff schedules E30-E33 against the control")
+    rounds.add_argument("--r12", action="store_true", help="Test two L0C slots and unit_flag_ctrl=0 against E30")
     parser.add_argument("--out", type=Path, help="Empty output directory")
     parser.add_argument("--repeats", type=int, default=4)
     parser.add_argument("--no-trace", action="store_true", help="Only collect clean timings and per-core counters")
     modes = parser.add_mutually_exclusive_group()
     for mode in ("check", "time", "trace"):
-        modes.add_argument("--" + mode, choices=(*CASES, *list(R11)[1:]), help=argparse.SUPPRESS)
+        modes.add_argument("--" + mode, choices=tuple(dict.fromkeys((*CASES, *R11, *R12))), help=argparse.SUPPRESS)
     args = parser.parse_args()
-    default = HERE / "runs" / "mfu80-r11" if args.r11 else DEFAULT_OUT
+    default = HERE / "runs" / ("mfu80-r12" if args.r12 else "mfu80-r11") if args.r11 or args.r12 else DEFAULT_OUT
     out = (args.out or default).resolve()
     for mode in ("check", "time", "trace"):
         if name := getattr(args, mode):
-            return worker(name, mode, out, r11=args.r11)
+            return worker(name, mode, out, r11=args.r11, r12=args.r12)
     if args.repeats < 1:
         parser.error("--repeats must be positive")
     if shutil.which("msprof") is None:
@@ -255,7 +265,7 @@ def main():
     logging.basicConfig(level=logging.INFO)
     print(f"Saving results in {out}", flush=True)
     with (out / "summary.txt").open("x", buffering=1) as summary, (out / "per_core.csv").open("x", newline="") as stream:
-        compare(out, args.repeats, not args.no_trace, summary, stream, r11=args.r11)
+        compare(out, args.repeats, not args.no_trace, summary, stream, r11=args.r11, r12=args.r12)
 
 
 if __name__ == "__main__":

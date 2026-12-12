@@ -1,4 +1,4 @@
-"""Round 11 experiments on the FP16 row-max handoff.
+"""Rounds 11 and 12 of the FP16 row-max handoff experiments.
 
 Keep the production example as the unchanged control. Every experiment uses
 two 128-column slots, K64, four L0B slots and the same row ownership.
@@ -21,20 +21,46 @@ ISSUE_ORDER = {
     "E32": "M1 M0 M3 M2 M0 M1 F1 F0 F1 M2 M3 F3 F2 F3",
     "E33": "M0 M1 M2 M3 M0 M1 F0 F1 F1 M2 M3 F2 F3 F3",
 }
+EVENT_CASES = ("E34", "E35")
+
+
+def check_events(name, source):
+    """Require zero flags and both ready and reuse events between Cube and FIXP."""
+    for producer, consumer in (("M", "FIX"), ("FIX", "M")):
+        for op in ("notify", "wait"):
+            if f"asc_sync_{op}(PIPE_{producer}, PIPE_{consumer}," not in source:
+                raise ValueError(f"{name} missing {producer} to {consumer} {op}")
+    for line in source.splitlines():
+        if "asc_mmad(" in line and not re.search(r", (80|64), 64, 128, 0,", line):
+            raise ValueError(f"Expected K64 MMAD with zero unit flag in {line}")
+        if "asc_copy_l0c2ub(" in line and (
+            "asc_unit_flag_mode>(0)" not in line or "asc_quant_mode>(1)" not in line
+        ):
+            raise ValueError(f"Expected zero unit flag and FP16 conversion in {line}")
 
 
 def check_order(name, source):
-    """Detect compiler changes to the experimentally verified schedule before launch."""
+    """Check the locally lowered schedule against the server build before launch."""
+    if name in EVENT_CASES:
+        check_events(name, source)
     sites = []
     for line in source.splitlines():
         if "asc_mmad(" not in line and "asc_copy_l0c2ub(" not in line:
             continue
-        addr = re.search(r"\*\)l0c(?: \+ (\d+))?\)", line)
-        if not addr:
-            raise ValueError(f"Cannot identify L0C tile in {line}")
-        tile, remainder = divmod(int(addr[1] or 0), AIV_ROWS * MAD_N)
-        if remainder:
-            raise ValueError(f"Unexpected L0C tile offset in {line}")
+        if name == "E35":
+            # Each version holds two 80x128 row groups. The inner loop
+            # alternates versions, so only one slot appears in static code.
+            addr = re.search(r"\*\)l0c \+ \(+l0c_version_counter_\d+ & 1\) \* 20480\)( \+ 10240)?\)", line)
+            if not addr:
+                raise ValueError(f"Expected two rotating L0C slots in {line}")
+            tile = int(bool(addr[1]))
+        else:
+            addr = re.search(r"\*\)l0c(?: \+ (\d+))?\)", line)
+            if not addr:
+                raise ValueError(f"Cannot identify L0C tile in {line}")
+            tile, remainder = divmod(int(addr[1] or 0), AIV_ROWS * MAD_N)
+            if remainder:
+                raise ValueError(f"Unexpected L0C tile offset in {line}")
         op = "M" if "asc_mmad(" in line else "F"
         if op == "F":
             shape = re.search(r", 128, (80|64), 128, (80|64), ([01]),", line)
@@ -42,8 +68,9 @@ def check_order(name, source):
                 raise ValueError(f"Unexpected FIXP stride or destination in {line}")
         sites.append(f"{op}{tile}")
     actual = " ".join(sites)
-    if actual != ISSUE_ORDER[name]:
-        raise ValueError(f"{name} has a different generated schedule. Expected {ISSUE_ORDER[name]}, got {actual}")
+    expected = {"E34": ISSUE_ORDER["E30"], "E35": "M1 M0 F0 F1 M1 M0 F0 F1"}.get(name, ISSUE_ORDER.get(name))
+    if actual != expected:
+        raise ValueError(f"{name} has a different generated schedule. Expected {expected}, got {actual}")
 
 
 def check_slot_winners(kernel, device):
@@ -73,9 +100,14 @@ def check_slot_winners(kernel, device):
 def program(name):
     import tilelang.ascend.language as T
 
-    if name not in ISSUE_ORDER:
-        raise ValueError(f"Unknown Round 11 candidate {name}")
-    specialize = name == "E30"
+    if name not in ISSUE_ORDER and name not in EVENT_CASES:
+        raise ValueError(f"Unknown row-max candidate {name}")
+    events = name in EVENT_CASES
+    specialize = name == "E30" or events
+    rotate = name == "E35"
+    # Two 80 KiB N128 slots total. E34 indexes both explicitly like E30.
+    # E35 allocates one N128 tile and asks the compiler for two versions.
+    l0c_tiles = 1 if rotate else 2
     interleave = name == "E31"
     paired = name == "E32"
     ub_versions = 3 if name == "E33" else 2
@@ -97,16 +129,17 @@ def program(name):
                 k = part * MAD_K
                 T.copy(l1b[col : col + MAD_N, k : k + MAD_K], l0b)
                 for index in T.Unroll(2, explicit=True):
-                    # Match final MMAD order to the generated FIXP issue order.
+                    # E35 signals the whole slot after both final MMADs.
+                    # The other schedules match MMAD and FIXP group order.
                     group = 1 - index if specialize or (paired and rows == LARGE_M) else index
                     height = T.min(AIV_ROWS, rows - group * AIV_ROWS)
                     T.gemm(
                         l0a[part, group, 0:height, 0:MAD_K],
                         l0b,
-                        l0c[slot, group, 0:height, 0:MAD_N],
+                        l0c[0 if rotate else slot, group, 0:height, 0:MAD_N],
                         transpose_B=True,
                         clear_accum=part == 0,
-                        unit_flag_ctrl=T.Select(part + 1 == K // MAD_K, 3, 2),
+                        unit_flag_ctrl=0 if events else T.Select(part + 1 == K // MAD_K, 3, 2),
                     )
 
     @T.macro
@@ -116,7 +149,7 @@ def program(name):
 
     @T.macro
     def update_max(l0c, epilogue_ub, max_ub, slot, sid, height):
-        T.copy(l0c[slot, sid, 0:height, 0:MAD_N], epilogue_ub[0:height, 0:MAD_N], unit_flag_ctrl=3)
+        T.copy(l0c[slot, sid, 0:height, 0:MAD_N], epilogue_ub[0:height, 0:MAD_N], unit_flag_ctrl=0 if events else 3)
         with T.SimdVF():
             mask = T.simd.pset(16, "PAT_ALL")
             one = T.simd.pset(16, "PAT_VL1")
@@ -147,12 +180,23 @@ def program(name):
     def strip(block_idx, sid, gm_b, l1b, l0a, l0b, l0c, epilogue_ub, max_ub, strip_m):
         offset = (block_idx % B_GROUPS) * (N_TILES // B_GROUPS)
         for n_tile in T.Pipelined(
-            N_TILES, num_stages=1, annotations={"enable_offset": True, "multi_buffer_eligible": [l0c]}
+            N_TILES,
+            num_stages=1,
+            annotations={"enable_offset": True} if rotate else {"enable_offset": True, "multi_buffer_eligible": [l0c]},
         ):
             col = ((n_tile + offset) % N_TILES) * BLOCK_N
             with T.Task():
                 T.copy(gm_b[col : col + BLOCK_N, 0:K], l1b, l2_cache_ctrl=0)
-            if specialize:
+            if rotate:
+                # This inner loop owns the L0C lifetime. Keep the B load and
+                # its two consumers in the same outer scheduling stage.
+                with T.Stage(0):
+                    for n_half in T.serial(2, annotations={"multi_buffer_eligible": [l0c]}):
+                        compute_slot(l1b, l0a, l0b, l0c, strip_m, n_half)
+                        with T.Stage(0):
+                            height = T.Select(sid == 0, AIV_ROWS, strip_m - AIV_ROWS)
+                            update_max(l0c, epilogue_ub, max_ub, 0, sid, height)
+            elif specialize:
                 compute_tile(l1b, l0a, l0b, l0c, strip_m)
             elif not interleave:
                 if block_idx < LARGE_BLOCKS:
@@ -172,7 +216,7 @@ def program(name):
                         update_pair(epilogue_ub, max_ub, AIV_ROWS)
                     else:
                         update_pair(epilogue_ub, max_ub, SMALL_M - AIV_ROWS)
-            else:
+            elif not rotate:
                 with T.Stage(0):
                     for slot in T.Unroll(2, explicit=True):
                         if interleave:
@@ -200,7 +244,7 @@ def program(name):
             l1b = T.alloc_l1((BLOCK_N, K), "bfloat16")
             l0a = T.alloc_l0a((K // MAD_K, 2, AIV_ROWS, MAD_K), "bfloat16")
             l0b = T.alloc_l0b((MAD_N, MAD_K), "bfloat16")
-            l0c = T.alloc_l0c((BLOCK_N // MAD_N, 2, AIV_ROWS, MAD_N), "float32")
+            l0c = T.alloc_l0c((l0c_tiles, 2, AIV_ROWS, MAD_N), "float32")
             epilogue_ub = T.alloc_shared(ub_shape, "float16")
             # Initialize one full FP16 vector, then store only the valid rows.
             max_ub = T.alloc_shared((128, 1), "float16")
@@ -208,6 +252,8 @@ def program(name):
             # At most 64 KiB of B slots fit in L0B. Only the incoming results rotate
             # in UB, so the running maximum survives all 16 iterations.
             T.annotate_buffer_versions({l1a: 1, l1b: 4, l0a: 1, l0b: 4, epilogue_ub: (ub_versions, "auto"), max_ub: 1})
+            if rotate:
+                T.annotate_buffer_versions({l0c: 2})
             T.set_mmad_direction("n")
 
             # 4 x 160 + 24 x 144 = 4096. Each preceding large block shifts
