@@ -1,10 +1,11 @@
-"""Analyze the saved 148-row run, or use --capture NEW_DIR --instr on a 28-AIC 950PR."""
+"""Analyze the saved 148-row run, or use --capture EMPTY_DIR --instr on a 28-AIC 950PR."""
 
 from __future__ import annotations
 
 import argparse
 from contextlib import redirect_stdout
 import csv
+import logging
 import os
 from pathlib import Path
 from statistics import median
@@ -73,27 +74,48 @@ def debug_worker(source):
 
 def profile(out, env, name, metric, worker):
     dest = out / name
+    dest.mkdir()
     command = [
         "msprof", "op", f"--aic-metrics={metric}", "--kernel-name=kernel",
         "--launch-count=1", "--launch-skip-before-match=3", "--replay-mode=kernel",
         f"--output={dest}", sys.executable, *worker,
     ]
     log = out / f"{name}.log"
+    logging.info("Running %s. Profiler output in %s", metric, log)
     with log.open("w") as stream:
         subprocess.run(command, env=env, stdout=stream, stderr=subprocess.STDOUT, check=True)
     return dest, log
 
 
 def capture(out, repeats, instr):
-    out.mkdir(parents=True, exist_ok=False)
+    print(f"Capture directory: {out}", flush=True)
+    out.mkdir(parents=True, exist_ok=True)
+    if any(out.iterdir()):
+        raise FileExistsError(f"Preserving existing results in {out}. Choose an empty --capture directory.")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(message)s",
+        handlers=[logging.FileHandler(out / "run.log", mode="x"), logging.StreamHandler()],
+    )
+    try:
+        logging.info("Starting capture in %s using %s", out, sys.executable)
+        run_capture(out, repeats, instr)
+        logging.info("Capture complete in %s", out)
+    except Exception:
+        logging.exception("Capture failed. Check the last step's log in %s", out)
+        raise
+
+
+def run_capture(out, repeats, instr):
     env = {k: v for k, v in os.environ.items() if not k.startswith("ROWMAX_")}
     env.pop("DEEPGEMM_NUM_CORES", None)
     env.update(ROWMAX_STRIP="1", ROWMAX_BLOCK_M="148", DEEPGEMM_VERIFY="1")
-    with (out / "summary.txt").open("w") as summary:
-        # Only redirect Python summary output. Retain separate raw profiler logs.
-        subprocess.run([sys.executable, str(EXAMPLE), "--no-bench"], env=env, check=True, stdout=summary)
-        summary.flush()
-
+    check_log = out / "correctness.log"
+    logging.info("Checking correctness. Output in %s", check_log)
+    with check_log.open("w") as stream:
+        subprocess.run([sys.executable, str(EXAMPLE), "--no-bench"], env=env, check=True,
+                       stdout=stream, stderr=subprocess.STDOUT)
+    with (out / "summary.txt").open("w", buffering=1) as summary:
+        print("Correctness checks passed", file=summary)
         with redirect_stdout(summary):
             times = []
             for i in range(repeats):
@@ -105,17 +127,24 @@ def capture(out, repeats, instr):
         source = out / "tl_kernel.asc"
         worker = [str(Path(__file__).resolve()), "--debug-worker", str(source)]
         dest, log = profile(out, env, "diagnostic", "InstrTimeline", worker)
-        subprocess.run([
+        if not PARSER.is_file():
+            logging.warning("Missing %s. Keep diagnostic/, diagnostic.log and tl_kernel.asc for offline parsing.", PARSER)
+            return
+        parse_log = out / "parser.log"
+        logging.info("Parsing instruction trace. Output in %s", parse_log)
+        command = [
             sys.executable, str(PARSER), "--trace", str(dest), "--asc", str(source), "--log", str(log),
             "--output-md", str(out / "waits.md"), "--output-json", str(out / "waits.json"),
-        ], check=True)
+        ]
+        with parse_log.open("w") as stream:
+            subprocess.run(command, check=True, stdout=stream, stderr=subprocess.STDOUT)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--analyze", type=Path, default=HERE / "runs/r1-rowstrip")
-    modes.add_argument("--capture", type=Path, help="New directory for clean single-launch profiles and summary.txt")
+    modes.add_argument("--capture", type=Path, help="New or empty directory for profiles and summary.txt")
     modes.add_argument("--debug-worker", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--instr", action="store_true", help="Also capture a separate diagnostic InstrTimeline with -g")
