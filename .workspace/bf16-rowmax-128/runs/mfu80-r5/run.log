@@ -1,0 +1,38 @@
+2026-12-12 14:29:29,848 Starting capture in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5 using /usr/local/python3.12.14/bin/python
+2026-12-12 14:29:29,849 Checking E8 ('RESIDENT',)
+2026-12-12 14:29:40,576 Checking E13 ('RESIDENT', 'RING3')
+2026-12-12 14:29:52,432 Checking E16 ('RESIDENT', 'SWAP_TAIL')
+2026-12-12 14:30:05,149 Preflight failed for E16
+2026-12-12 14:30:05,150 Checking E17B ('RESIDENT',)
+2026-12-12 14:30:15,893 Checking E17C ('RESIDENT',)
+2026-12-12 14:30:26,619 Checking E17D ('RESIDENT',)
+2026-12-12 14:30:38,397 Running Default. Profiler output in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5/E8/clean-0.log
+2026-12-12 14:30:49,541 Running Default. Profiler output in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5/E13/clean-0.log
+2026-12-12 14:31:00,709 Running Default. Profiler output in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5/E17B/clean-0.log
+2026-12-12 14:31:11,728 Running Default. Profiler output in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5/E17C/clean-0.log
+2026-12-12 14:31:22,868 Running Default. Profiler output in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5/E17D/clean-0.log
+2026-12-12 14:31:33,931 Running Default. Profiler output in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5/E17D/clean-1.log
+2026-12-12 14:31:45,054 Running Default. Profiler output in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5/E17C/clean-1.log
+2026-12-12 14:31:56,184 Running Default. Profiler output in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5/E17B/clean-1.log
+2026-12-12 14:32:07,186 Running Default. Profiler output in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5/E13/clean-1.log
+2026-12-12 14:32:18,294 Running Default. Profiler output in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5/E8/clean-1.log
+2026-12-12 14:32:29,415 Running Default. Profiler output in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5/E8/clean-2.log
+2026-12-12 14:32:41,702 Running Default. Profiler output in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5/E13/clean-2.log
+2026-12-12 14:32:52,683 Running Default. Profiler output in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5/E17B/clean-2.log
+2026-12-12 14:33:03,844 Running Default. Profiler output in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5/E17C/clean-2.log
+2026-12-12 14:33:14,885 Running Default. Profiler output in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5/E17D/clean-2.log
+2026-12-12 14:33:26,009 Running Default. Profiler output in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5/E17D/clean-3.log
+2026-12-12 14:33:37,131 Running Default. Profiler output in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5/E17C/clean-3.log
+2026-12-12 14:33:48,151 Running Default. Profiler output in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5/E17B/clean-3.log
+2026-12-12 14:33:59,237 Running Default. Profiler output in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5/E13/clean-3.log
+2026-12-12 14:34:10,180 Running Default. Profiler output in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5/E8/clean-3.log
+2026-12-12 14:34:21,301 Capture failed. Check the last step's log in /home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r5
+Traceback (most recent call last):
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/probe_mfu.py", line 229, in capture
+    run_capture(out, repeats, instr, compare)
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/probe_mfu.py", line 308, in run_capture
+    return compare_variants(out, env, repeats, compare, instr)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/probe_mfu.py", line 300, in compare_variants
+    raise RuntimeError("Incomplete comparison. See summary.txt and the logs for failed variants.")
+RuntimeError: Incomplete comparison. See summary.txt and the logs for failed variants.
