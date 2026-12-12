@@ -38,46 +38,50 @@ B_GROUPS = 4
 AIV_ROWS = 80  # The second Vector core gets 80 or 64 rows.
 
 
-def rowmax_program():
+def rowmax_program(*, mad_n=MAD_N, mad_k=MAD_K, l0b_slots=4):
     """Build the fixed-shape TileLang program without compiling or launching it."""
+    if mad_n not in (128, 256) or mad_k not in (64, 128) or l0b_slots not in (2, 4):
+        raise ValueError("Expected N128/256, K64/128 and two or four L0B slots")
+    if mad_n * mad_k * 2 * l0b_slots > 64 * 1024:
+        raise ValueError("B tiles exceed 64 KiB of L0B")
     import tilelang.ascend.language as T
 
     @T.macro
     def load_a(l1a, l0a, rows):
-        # Pack each AIV's rows separately, with both K halves resident in L0A.
-        for part in T.Unroll(K // MAD_K, explicit=True):
-            k = part * MAD_K
-            T.copy(l1a[0:AIV_ROWS, k : k + MAD_K], l0a[part, 0, 0:AIV_ROWS, 0:MAD_K])
-            T.copy(l1a[AIV_ROWS:rows, k : k + MAD_K], l0a[part, 1, 0 : rows - AIV_ROWS, 0:MAD_K])
+        # Pack each AIV's rows separately, with all K elements resident in L0A.
+        for part in T.Unroll(K // mad_k, explicit=True):
+            k = part * mad_k
+            T.copy(l1a[0:AIV_ROWS, k : k + mad_k], l0a[part, 0, 0:AIV_ROWS, 0:mad_k])
+            T.copy(l1a[AIV_ROWS:rows, k : k + mad_k], l0a[part, 1, 0 : rows - AIV_ROWS, 0:mad_k])
 
     @T.macro
     def compute_tile(l1b, l0a, l0b, l0c, rows):
         # Both row groups share each B load. Each gets its own zero-origin
         # L0C tile so FIXP can convert it independently.
-        for slot in T.Unroll(BLOCK_N // MAD_N, explicit=True):
-            col = slot * MAD_N
-            for part in T.serial(K // MAD_K, annotations={"multi_buffer_eligible": [l0b]}):
+        for slot in T.Unroll(BLOCK_N // mad_n, explicit=True):
+            col = slot * mad_n
+            for part in T.serial(K // mad_k, annotations={"multi_buffer_eligible": [l0b]}):
                 with T.Stage(0):
-                    k = part * MAD_K
-                    T.copy(l1b[col : col + MAD_N, k : k + MAD_K], l0b)
+                    k = part * mad_k
+                    T.copy(l1b[col : col + mad_n, k : k + mad_k], l0b)
                     for group in T.Unroll(2, explicit=True):
                         height = T.min(AIV_ROWS, rows - group * AIV_ROWS)
                         T.gemm(
-                            l0a[part, group, 0:height, 0:MAD_K],
+                            l0a[part, group, 0:height, 0:mad_k],
                             l0b,
-                            l0c[slot, group, 0:height, 0:MAD_N],
+                            l0c[slot, group, 0:height, 0:mad_n],
                             transpose_B=True,
                             clear_accum=part == 0,
-                            unit_flag_ctrl=T.Select(part == 1, 3, 2),
+                            unit_flag_ctrl=T.Select(part + 1 == K // mad_k, 3, 2),
                         )
 
     @T.macro
     def update_max(l0c, epilogue_ub, max_ub, slot, sid, height):
         # dav-950 requires single-destination FIXP for FP32 -> FP16.
-        # Each 128-element row now fits in one 256-byte vector.
+        # Each VF load covers 128 FP16 columns. Fold a wide tile before vcmax.
         T.copy(
-            l0c[slot, sid, 0:height, 0:MAD_N],
-            epilogue_ub[0:height, 0:MAD_N],
+            l0c[slot, sid, 0:height, 0:mad_n],
+            epilogue_ub[0:height, 0:mad_n],
             unit_flag_ctrl=3,
         )
         with T.SimdVF():
@@ -85,6 +89,9 @@ def rowmax_program():
             mask_one = T.simd.pset(16, "PAT_VL1")
             for r in T.serial(height):
                 scores = T.simd.vld(epilogue_ub[r, 0], "NORM")
+                if mad_n == 256:
+                    other = T.simd.vld(epilogue_ub[r, 128], "NORM")
+                    scores = T.simd.vmax(scores, other, mask_full)
                 prev = T.simd.vld(max_ub[r, 0], "BRC_B16")
                 merged = T.simd.vcmax(T.simd.vmax(scores, prev, mask_full), mask_full)
                 T.simd.vsts(max_ub[r, 0], merged, mask_one, "ONEPT_B16")
@@ -98,16 +105,16 @@ def rowmax_program():
         with T.MixedKernel(BLOCKS) as (block_idx, sid):
             l1a = T.alloc_l1((LARGE_M, K), "bfloat16")
             l1b = T.alloc_l1((BLOCK_N, K), "bfloat16")
-            l0a = T.alloc_l0a((K // MAD_K, 2, AIV_ROWS, MAD_K), "bfloat16")
-            l0b = T.alloc_l0b((MAD_N, MAD_K), "bfloat16")
-            l0c = T.alloc_l0c((BLOCK_N // MAD_N, 2, AIV_ROWS, MAD_N), "float32")
-            epilogue_ub = T.alloc_shared((AIV_ROWS, MAD_N), "float16")
+            l0a = T.alloc_l0a((K // mad_k, 2, AIV_ROWS, mad_k), "bfloat16")
+            l0b = T.alloc_l0b((mad_n, mad_k), "bfloat16")
+            l0c = T.alloc_l0c((BLOCK_N // mad_n, 2, AIV_ROWS, mad_n), "float32")
+            epilogue_ub = T.alloc_shared((AIV_ROWS, mad_n), "float16")
             # Initialize one full FP16 vector, then store only the valid rows.
             max_ub = T.alloc_shared((128, 1), "float16")
 
-            # Four 16 KiB slots fill L0B. Only the incoming results rotate
+            # At most 64 KiB of B slots fit in L0B. Only the incoming results rotate
             # in UB, so the running maximum survives all 16 iterations.
-            T.annotate_buffer_versions({l1a: 1, l1b: 4, l0a: 1, l0b: 4, epilogue_ub: (2, "auto"), max_ub: 1})
+            T.annotate_buffer_versions({l1a: 1, l1b: 4, l0a: 1, l0b: l0b_slots, epilogue_ub: (2, "auto"), max_ub: 1})
             T.set_mmad_direction("n")
 
             # 4 x 160 + 24 x 144 = 4096. Each preceding large block shifts
@@ -141,7 +148,7 @@ def rowmax_program():
                     compute_tile(l1b, l0a, l0b, l0c, SMALL_M)
 
                 with T.Stage(0):
-                    for slot in T.Unroll(BLOCK_N // MAD_N, explicit=True):
+                    for slot in T.Unroll(BLOCK_N // mad_n, explicit=True):
                         # Give each unrolled transfer its own scheduling scope.
                         for _ in T.serial(1):
                             if sid == 0 or block_idx < LARGE_BLOCKS:
@@ -159,14 +166,14 @@ def rowmax_program():
     return kernel
 
 
-def build_rowmax(*, target=None):
+def build_rowmax(*, target=None, mad_n=MAD_N, mad_k=MAD_K, l0b_slots=4, debug=False):
     """Compile kernel(a, b, d) with BF16 inputs and a [4096, 1] FP16 output."""
     import tilelang
 
     return tilelang.compile(
-        rowmax_program(),
+        rowmax_program(mad_n=mad_n, mad_k=mad_k, l0b_slots=l0b_slots),
         target=target,
-        compile_flags=["--cce-disable-vf-stack-reserved-ubuf", "--cce-disable-asc-reserved-ubuf"],
+        compile_flags=["--cce-disable-vf-stack-reserved-ubuf", "--cce-disable-asc-reserved-ubuf"] + (["-g"] if debug else []),
     )
 
 
