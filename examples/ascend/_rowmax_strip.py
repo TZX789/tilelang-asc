@@ -12,6 +12,8 @@ ROWMAX_INTERLEAVE=1 requests a drain after each MAD_N result.
 ROWMAX_RING3=1 rotates three L0C and UB slots with resident A.
 ROWMAX_SWAP_TAIL=1 exchanges the work of blocks 18 and 27.
 ROWMAX_SPLIT_TAIL=1 uses 28x144 main rows and splits the final 64 rows across N.
+ROWMAX_LARGE_FIRST=1 or ROWMAX_LARGE_LAST=1 puts four 160-row strips at
+the start or end of the grid. The other 24 strips each own 144 rows.
 
 Optional f16 epilogue (ROWMAX_F16=1) splits the strip's L0C into two M sub-tiles
 so each AIV can drain its own zero-origin L0C tile and convert fp32 -> fp16
@@ -62,6 +64,11 @@ def build_strip(config, *, target=None, diagnostic=None, fixp_rows=None, replay=
     block_m, block_n, MAD_N, num_m_tiles = _strip_geometry()
     base_geometry = (block_m, block_n, MAD_N) == (148, 256, 128)
     split_tail = os.environ.get("ROWMAX_SPLIT_TAIL") == "1"
+    large_first = os.environ.get("ROWMAX_LARGE_FIRST") == "1"
+    large_last = os.environ.get("ROWMAX_LARGE_LAST") == "1"
+    mixed_rows = large_first or large_last
+    if sum((large_first, large_last, split_tail, fixp_rows is not None)) > 1:
+        raise ValueError("Select only one row partition or FIXP probe")
     if replay and fixp_rows is None:
         raise ValueError("FIXP replay requires a probe row count")
     if fixp_rows is not None and fixp_rows not in (128, 144, 148, 160):
@@ -73,14 +80,22 @@ def build_strip(config, *, target=None, diagnostic=None, fixp_rows=None, replay=
     num_n_tiles = (N + block_n - 1) // block_n
     num_k_mad = (block_k + MAD_K - 1) // MAD_K
     total_m = M
-    if split_tail or fixp_rows is not None:
+    if mixed_rows or split_tail or fixp_rows is not None:
         if config.num_blocks != 28 or not base_geometry:
-            raise ValueError("R6 requires the 28-core E8 base configuration")
-        block_m = 144 if split_tail else fixp_rows
-        if fixp_rows is not None:
+            raise ValueError("Custom row partitions require the 28-core E8 base configuration")
+        if mixed_rows:
+            block_m = 160
+        elif split_tail:
+            block_m = 144
+        else:
+            block_m = fixp_rows
             total_m = 28 * block_m
     main_rows = num_m_tiles * block_m if split_tail else total_m
-    tail_m = total_m - main_rows if split_tail else total_m - (num_m_tiles - 1) * block_m
+    if mixed_rows:
+        # Reuse the short-strip code path for all 24 smaller blocks.
+        tail_m = 144
+    else:
+        tail_m = total_m - main_rows if split_tail else total_m - (num_m_tiles - 1) * block_m
     epi_stages = _int_env("ROWMAX_EPI_STAGES", config.num_epilogue_stages)
     epilogue_versions = (epi_stages, "auto")
     store_ctrl = _int_env("ROWMAX_L2CD", config.l2_ctrl_store_cd)
@@ -93,11 +108,9 @@ def build_strip(config, *, target=None, diagnostic=None, fixp_rows=None, replay=
     swap_tail = os.environ.get("ROWMAX_SWAP_TAIL") == "1"
     if diagnostic not in (None, "E17B", "E17C"):
         raise ValueError(f"Unknown row-max diagnostic {diagnostic}")
-    if split_tail and fixp_rows is not None:
-        raise ValueError("FIXP probes require uniform strips")
-    if (split_tail or fixp_rows is not None) and (ring3 or swap_tail or diagnostic):
-        raise ValueError("Run the split tail and FIXP probes independently of R5 experiments")
-    if ring3 or swap_tail or diagnostic or split_tail or fixp_rows is not None:
+    if (mixed_rows or split_tail or fixp_rows is not None) and (ring3 or swap_tail or diagnostic):
+        raise ValueError("Run custom row partitions independently of R5 experiments")
+    if ring3 or swap_tail or diagnostic or mixed_rows or split_tail or fixp_rows is not None:
         if not resident or uniform or full_k or interleave:
             raise ValueError("These variants require the E8 resident K64 schedule with separate tail handling")
     # Three padded 160x128 FP32 slots use 240 KiB of L0C. B still loads 256 columns.
@@ -146,7 +159,23 @@ def build_strip(config, *, target=None, diagnostic=None, fixp_rows=None, replay=
         return T.max(T.min(value, upper), lower)
 
     def _is_full(block_idx, m_idx):
+        if mixed_rows:
+            return block_idx < 4 if large_first else block_idx >= 24
         return (block_idx != 18) if swap_tail else (not has_tail or m_idx + block_m <= M)
+
+    def _start_row(block_idx, strip):
+        if mixed_rows:
+            # Each preceding large block adds exactly one extra 16-row fractal.
+            preceding = T.min(block_idx, 4) if large_first else T.max(block_idx - 24, 0)
+            return block_idx * tail_m + preceding * (block_m - tail_m)
+        return T.min(block_idx * block_m, M - block_m) if uniform else strip * block_m
+
+    def _rows(block_idx, m_idx):
+        if mixed_rows:
+            return T.Select(_is_full(block_idx, m_idx), block_m, tail_m)
+        if swap_tail:
+            return T.Select(block_idx == 18, tail_m, block_m)
+        return block_m if uniform or split_tail or fixp_rows is not None else T.min(M - m_idx, block_m)
 
     def make_compute(tile_m: int, num_tiles: int):
         @T.macro
@@ -314,12 +343,9 @@ def build_strip(config, *, target=None, diagnostic=None, fixp_rows=None, replay=
 
             T.set_mmad_direction("n")
             if block_idx < num_m_tiles:
-                # The last full-width read overlaps 48 input rows. Only the final store masks them.
                 strip = T.Select(block_idx == 18, 27, T.Select(block_idx == 27, 18, block_idx)) if swap_tail else block_idx
-                m_idx = T.min(block_idx * block_m, M - block_m) if uniform else strip * block_m
-                actual_m = T.Select(block_idx == 18, tail_m, block_m) if swap_tail else (
-                    block_m if uniform or split_tail or fixp_rows is not None else T.min(M - m_idx, block_m)
-                )
+                m_idx = _start_row(block_idx, strip)
+                actual_m = _rows(block_idx, m_idx)
                 T.fill(max_ub, NEG_BIG)
                 if hoist_a:
                     with T.Task():
@@ -329,7 +355,13 @@ def build_strip(config, *, target=None, diagnostic=None, fixp_rows=None, replay=
                             l2_cache_ctrl=l2a_ctrl,
                         )
                 if resident:
-                    if swap_tail:
+                    if mixed_rows:
+                        # L1 uses a fixed pitch of 10, but L0A packs 9 or 10 fractals.
+                        if _is_full(block_idx, m_idx):
+                            load_resident(l1a, l0a, block_m)
+                        else:
+                            load_resident(l1a, l0a, tail_m)
+                    elif swap_tail:
                         # The compact L0A pitch must be 7 fractals on the tail and 10 elsewhere.
                         if block_idx == 18:
                             load_resident(l1a, l0a, tail_m)

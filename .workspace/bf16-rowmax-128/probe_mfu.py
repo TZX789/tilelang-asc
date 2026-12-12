@@ -2,11 +2,13 @@
 
 Use --capture EMPTY_DIR --compare E8 E12 --instr for alternating K64/K128
 runs and an E8 trace. With no names, --compare runs the original control and
-E7-E11. The optional debug trace always profiles the first variant separately.
+E7-E11. The optional --instr trace profiles the first variant separately.
 R5: --capture EMPTY_DIR --compare E8 E13 E16 E17B E17C E17D --repeats 4
 E8 doubles as E17A. B/C consume only sampled columns and are diagnostic-only.
 R6: --capture EMPTY_DIR --r6 --repeats 2 runs E8, E16, E18, E17D and
 the E19 FIXP sweep. M computes every tile and R replays the first tile.
+R7: --capture EMPTY_DIR --r7 --repeats 4 compares E8, E20A (160 rows
+first) and E20B (160 rows last), then traces the fastest median for E21.
 """
 
 from __future__ import annotations
@@ -14,9 +16,12 @@ from __future__ import annotations
 import argparse
 from contextlib import redirect_stdout
 import csv
+import gzip
+import json
 import logging
 import os
 from pathlib import Path
+import shutil
 from statistics import median
 import subprocess
 import sys
@@ -59,7 +64,7 @@ def summarize(directory, *, variant=None, per_core=None):
         variant = next((p.name for p in (directory.resolve(), *directory.resolve().parents) if p.name in EXPERIMENTS), None)
     diagnostic = variant in DIAGNOSTICS
     tail = 18 if variant == "E16" else 27
-    if variant in FIXP_PROBES or variant in ("E7", "E10", "E11", "E18"):
+    if variant in FIXP_PROBES or variant in LARGE_BLOCKS or variant in ("E7", "E10", "E11", "E18"):
         tail = None
     (op,) = read_csv(directory, "OpBasicInfo.csv")
     if (op["Block Dim"], op["Mix Block Dim"]) != ("28", "56") or "kernel" not in op["Op Name"]:
@@ -90,15 +95,21 @@ def summarize(directory, *, variant=None, per_core=None):
         values = [float(r[field + "_time(us)"]) for r in full]
         budget = "" if diagnostic else f"  over budget {sum(v > TARGET_US for v in values)}/{len(values)}"
         print(f"  {field:12} full strips min/median/max us {min(values):.3f}/{median(values):.3f}/{max(values):.3f}{budget}")
-    if variant == "E18":
-        for label, blocks in (("main + tail", range(16)), ("main only", range(16, 28))):
+    if variant == "E18" or variant in LARGE_BLOCKS:
+        if variant == "E18":
+            groups = (("main + tail", range(16)), ("main only", range(16, 28)))
+        else:
+            large = LARGE_BLOCKS[variant]
+            groups = (("160 rows", large), ("144 rows", set(range(28)) - set(large)))
+        for label, blocks in groups:
             group = [r for r in cubes if int(r["block_id"]) in blocks]
             aivs = [r for r in vectors if int(r["block_id"]) in blocks]
+            last = max(aivs, key=lambda r: float(r["aiv_time(us)"]))
             print(f"  {label} median us " + " ".join(
                 f"{field}={median(float(r[field + '_time(us)']) for r in records):.3f}"
                 for field, records in (("aic", group), ("aic_cube", group), ("aic_fixpipe", group),
                                        ("aiv", aivs), ("aiv_mte3", aivs))
-            ))
+            ) + f"  max AIV {last['aiv_time(us)']} us on block {last['block_id']}")
     if variant in FIXP_PROBES:
         height, replay = FIXP_PROBES[variant]
         # Count logical FP32 bytes, excluding padding. Both modes retain AIV reduction.
@@ -127,6 +138,7 @@ def summarize(directory, *, variant=None, per_core=None):
 
 
 FIXP_PROBES = {f"E19{mode}{rows}": (rows, mode == "R") for rows in (128, 144, 148, 160) for mode in ("M", "R")}
+LARGE_BLOCKS = {"E20A": range(4), "E20B": range(24, 28)}
 EXPERIMENTS = {
     "control": (),
     "E7": ("UNIFORM",),
@@ -142,10 +154,13 @@ EXPERIMENTS = {
     "E17D": ("RESIDENT",),
     "E18": ("RESIDENT", "SPLIT_TAIL"),
     **{name: ("RESIDENT",) for name in FIXP_PROBES},
+    "E20A": ("RESIDENT", "LARGE_FIRST"),
+    "E20B": ("RESIDENT", "LARGE_LAST"),
 }
 PARTIAL = ("E17B", "E17C")
 DIAGNOSTICS = (*PARTIAL, *FIXP_PROBES)
 R6 = ("E8", "E16", "E18", "E17D", *FIXP_PROBES)
+R7 = ("E8", *LARGE_BLOCKS)
 CORE_FIELDS = ("aic", "aic_cube", "aic_mte1", "aic_mte2", "aic_fixpipe", "aiv", "aiv_vec", "aiv_mte3")
 DEFAULT_COMPARISON = ("control", "E7", "E8", "E9", "E10", "E11")
 
@@ -223,6 +238,19 @@ def check_worker(source, diagnostic=None):
     kernel(a.to(device), b.to(device), d)
     torch.testing.assert_close(d.cpu().flatten(), rows.float() + 128, rtol=0, atol=0)
     print("Integer, Gaussian and row ID checks passed")
+    if os.environ.get("ROWMAX_LARGE_FIRST") == "1" or os.environ.get("ROWMAX_LARGE_LAST") == "1":
+        # Every 128-column tile wins for four K indices. All results must be
+        # strictly negative, including the rows crossing a strip boundary.
+        print("Checking negative maxima across all 32 column tiles", flush=True)
+        a.zero_()
+        b.fill_(-2)
+        k = torch.arange(example.K)
+        a[rows, rows % example.K] = (1 + rows // example.K).to(a.dtype)
+        b[(k % 32) * 128 + k, k] = -1
+        d.fill_(float("-inf"))
+        kernel(a.to(device), b.to(device), d)
+        torch.testing.assert_close(d.cpu(), example.ref_program(a, b), rtol=0, atol=0)
+        print("Negative maxima checks passed")
     if os.environ.get("ROWMAX_SPLIT_TAIL") == "1":
         # Give each of the 16 contributors a unique winner in each 64-column
         # quarter of its tile, covering both halves of the output strip.
@@ -301,6 +329,28 @@ def include_error(summary, log):
         print("\n".join(lines[-60:]) or "(empty log)", file=summary)
 
 
+def trace_fastest(out, fastest, settings, summary):
+    """Record E21 separately, even when other variants failed earlier."""
+    print(f"E21 diagnostic only, tracing {fastest} after all clean rounds", file=summary)
+    trace_dir = out / fastest
+    try:
+        capture_trace(trace_dir, settings)
+        report_path = trace_dir / "waits.json"
+        if report_path.is_file():
+            report = json.loads(report_path.read_text())
+            cores = [c for c in report["sampled_cores"] if c.endswith(".cubecore")]
+            print(f"E21 sampled Cube IDs {cores}, {report['total_instructions']} instruction events", file=summary)
+            for warning in report["warnings"]:
+                print(f"E21 warning: {warning}", file=summary)
+        else:
+            print(f"E21 needs offline parsing. Keep {fastest}/trace.json.gz and tl_kernel.asc", file=summary)
+    except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as exc:
+        print(f"E21 FAILED for {fastest}: {exc}", file=summary)
+        include_error(summary, trace_dir / "diagnostic.log")
+        include_error(summary, trace_dir / "parser.log")
+        raise
+
+
 def compare_variants(out, env, repeats, variants, instr):
     """Keep failed builds out of timing and preserve partial results for other variants."""
     baseline = variants[0]
@@ -363,8 +413,18 @@ def compare_variants(out, env, repeats, variants, instr):
             speedup = median(times[baseline]) / duration if baseline in ready else None
             ratio = f"  {baseline}/variant {speedup:.3f}x" if speedup is not None else ""
             print(f"{name} median {duration:.3f} us  {throughput(duration)}{ratio}  {times[name]}", file=summary)
+        if instr == "fastest" and ready:
+            fastest = min(ready, key=lambda name: median(times[name]))
+            if baseline in ready:
+                for name in ready:
+                    if name == baseline:
+                        continue
+                    deltas = [a - b for a, b in zip(times[baseline], times[name])]
+                    print(f"{name} faster than {baseline} in {sum(d > 0 for d in deltas)}/{repeats} rounds, "
+                          f"median paired saving {median(deltas):+.3f} us", file=summary)
+            trace_fastest(out, fastest, ready[fastest], summary)
     print((out / "summary.txt").read_text())
-    if instr and baseline in ready:
+    if instr == "baseline" and baseline in ready:
         capture_trace(out / baseline, ready[baseline])
     if len(ready) != len(variants):
         raise RuntimeError("Incomplete comparison. See summary.txt and the logs for failed variants.")
@@ -399,13 +459,24 @@ def capture_trace(out, env):
     source = out / "tl_kernel.asc"
     worker = [str(Path(__file__).resolve()), "--debug-worker", str(source)]
     dest, log = profile(out, env, "diagnostic", "InstrTimeline", worker)
+    # Preserve timestamps for per-core MMAD/FIXP pairing. The top-WAIT
+    # summary alone cannot establish instruction order or overlap.
+    traces = [*dest.rglob("trace.json"), *dest.rglob("trace.json.gz")]
+    if len(traces) != 1:
+        raise ValueError(f"Expected one instruction trace in {dest}, found {len(traces)}")
+    archive = out / "trace.json.gz"
+    if traces[0].suffix == ".gz":
+        shutil.copyfile(traces[0], archive)
+    else:
+        with traces[0].open("rb") as src, gzip.open(archive, "wb") as dst:
+            shutil.copyfileobj(src, dst)
     if not PARSER.is_file():
         logging.warning("Missing %s. Keep diagnostic/, diagnostic.log and tl_kernel.asc for offline parsing.", PARSER)
         return
     parse_log = out / "parser.log"
     logging.info("Parsing instruction trace. Output in %s", parse_log)
     command = [
-        sys.executable, str(PARSER), "--trace", str(dest), "--asc", str(source), "--log", str(log),
+        sys.executable, str(PARSER), "--trace", str(archive), "--asc", str(source), "--log", str(log),
         "--output-md", str(out / "waits.md"), "--output-json", str(out / "waits.json"),
     ]
     with parse_log.open("w") as stream:
@@ -424,8 +495,12 @@ if __name__ == "__main__":
     comparisons = parser.add_mutually_exclusive_group()
     comparisons.add_argument("--compare", nargs="*", metavar="NAME", help="Variants in order, first is baseline. Choices: " + ", ".join(EXPERIMENTS))
     comparisons.add_argument("--r6", action="store_const", const=R6, dest="compare", help="Run E8, E16, E18, E17D and all E19 probes")
-    parser.add_argument("--instr", action="store_true", help="Collect a separate -g InstrTimeline for the baseline")
+    comparisons.add_argument("--r7", action="store_true", help="Compare E8, E20A and E20B, then trace the fastest median")
+    parser.add_argument("--instr", action="store_const", const="baseline", help="Trace the baseline separately (--r7 traces the fastest)")
     args = parser.parse_args()
+    if args.r7:
+        args.compare = R7
+        args.instr = "fastest"
     if args.compare is not None:
         args.compare = args.compare or DEFAULT_COMPARISON
         if args.compare[0] in DIAGNOSTICS:
@@ -433,7 +508,7 @@ if __name__ == "__main__":
         if len(set(args.compare)) != len(args.compare) or set(args.compare) - EXPERIMENTS.keys():
             parser.error("Use unique comparison names from " + ", ".join(EXPERIMENTS))
     if args.repeats < 1 or ((args.instr or args.compare) and not args.capture):
-        parser.error("Use positive --repeats and specify --capture for --instr, --compare or --r6")
+        parser.error("Use positive --repeats and specify --capture for --instr, --compare, --r6 or --r7")
     if args.partial_worker:
         if args.capture or args.debug_worker:
             parser.error("A diagnostic worker cannot run a capture or debug worker")
