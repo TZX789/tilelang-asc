@@ -1,0 +1,88 @@
+FP16 row-max, 28 Cube cores at nominal 1650 MHz, 1600 GB/s, 2105344 GM bytes, 80% target 14.1853 us
+Round 12 compares Cube/FIXP synchronization. All use 160 KiB of L0C, N128 K64, four L0B and two UB slots.
+Warmup 3, 256 MiB flush, one matched task per sample. AA and debug runs excluded from ranking.
+E30 baseline, two explicit N128 L0C slots, unit flags 2/3
+E30 passed integer, Gaussian and exact negative FP16 rounding checks and four alternating slot-winner checks
+E34 two explicit N128 L0C slots, unit_flag_ctrl=0, events per row group
+E34 passed integer, Gaussian and exact negative FP16 rounding checks and four alternating slot-winner checks
+E35 two compiler-rotated N128 L0C slots, unit_flag_ctrl=0, events per slot
+E35 passed integer, Gaussian and exact negative FP16 rounding checks and four alternating slot-winner checks
+E30 aa-0  15.6630 us  MFU 72.45%  274.21 TFLOPS  BWU 8.40%  134.42 GB/s  current/rated MHz 1650/1650
+  longest AIV 14.9697 us on block 1 vector0
+  160 rows median/max us  aic=14.736/14.807  aic_cube=12.412/12.412  aic_mte1=4.397/4.441  aic_mte2=8.638/8.875  aic_fixpipe=13.802/13.839  aiv=14.784/14.970  aiv_vec=9.992/9.992  aiv_mte3=0.188/0.265
+  144 rows median/max us  aic=13.673/14.677  aic_cube=11.171/11.171  aic_mte1=4.410/4.524  aic_mte2=8.623/9.606  aic_fixpipe=12.506/12.681  aiv=13.758/14.761  aiv_vec=9.022/10.030  aiv_mte3=0.158/0.250
+E30 aa-1  15.8800 us  MFU 71.46%  270.46 TFLOPS  BWU 8.29%  132.58 GB/s  current/rated MHz 1650/1650
+  longest AIV 15.1867 us on block 1 vector0
+  160 rows median/max us  aic=14.548/14.956  aic_cube=12.412/12.412  aic_mte1=4.327/4.401  aic_mte2=8.911/8.966  aic_fixpipe=13.876/13.938  aiv=14.665/15.187  aiv_vec=9.992/9.992  aiv_mte3=0.187/0.265
+  144 rows median/max us  aic=13.667/14.384  aic_cube=11.171/11.171  aic_mte1=4.418/4.505  aic_mte2=8.714/9.534  aic_fixpipe=12.518/12.836  aiv=13.719/14.449  aiv_vec=9.022/10.030  aiv_mte3=0.157/0.328
+E30 A/A spread 0.2170 us (1.38%)
+E30 clean-0  15.4920 us  MFU 73.25%  277.24 TFLOPS  BWU 8.49%  135.90 GB/s  current/rated MHz 1650/1650
+  longest AIV 14.7976 us on block 1 vector0
+  160 rows median/max us  aic=14.500/14.567  aic_cube=12.412/12.412  aic_mte1=4.292/4.390  aic_mte2=8.921/8.998  aic_fixpipe=13.870/13.918  aiv=14.597/14.798  aiv_vec=9.992/9.992  aiv_mte3=0.188/0.265
+  144 rows median/max us  aic=13.741/14.506  aic_cube=11.171/11.171  aic_mte1=4.393/4.487  aic_mte2=8.570/9.299  aic_fixpipe=12.505/12.644  aiv=13.800/14.597  aiv_vec=9.022/10.030  aiv_mte3=0.157/0.308
+E34 clean-0  15.7540 us  MFU 72.03%  272.63 TFLOPS  BWU 8.35%  133.64 GB/s  current/rated MHz 1650/1650
+  longest AIV 15.0727 us on block 1 vector0
+  160 rows median/max us  aic=14.563/14.842  aic_cube=12.412/12.412  aic_mte1=3.972/4.163  aic_mte2=9.116/9.266  aic_fixpipe=9.088/9.088  aiv=14.704/15.073  aiv_vec=9.992/9.992  aiv_mte3=0.187/0.265
+  144 rows median/max us  aic=13.762/14.604  aic_cube=11.171/11.171  aic_mte1=4.267/4.433  aic_mte2=8.836/9.539  aic_fixpipe=8.730/8.749  aiv=13.770/14.764  aiv_vec=9.022/10.030  aiv_mte3=0.158/0.233
+E35 clean-0  16.0790 us  MFU 70.58%  267.12 TFLOPS  BWU 8.18%  130.94 GB/s  current/rated MHz 1650/1650
+  longest AIV 15.4176 us on block 3 vector1
+  160 rows median/max us  aic=14.808/15.159  aic_cube=12.412/12.412  aic_mte1=4.180/4.258  aic_mte2=8.643/9.128  aic_fixpipe=9.327/9.327  aiv=14.891/15.418  aiv_vec=9.982/9.982  aiv_mte3=0.187/0.262
+  144 rows median/max us  aic=13.735/14.632  aic_cube=11.171/11.171  aic_mte1=4.322/4.434  aic_mte2=8.988/9.950  aic_fixpipe=9.240/9.242  aiv=13.830/14.773  aiv_vec=9.012/10.021  aiv_mte3=0.174/0.367
+E35 clean-1  15.9720 us  MFU 71.05%  268.91 TFLOPS  BWU 8.24%  131.81 GB/s  current/rated MHz 1650/1650
+  longest AIV 15.2661 us on block 1 vector1
+  160 rows median/max us  aic=14.785/15.031  aic_cube=12.412/12.412  aic_mte1=4.222/4.317  aic_mte2=8.906/9.013  aic_fixpipe=9.327/9.327  aiv=14.890/15.266  aiv_vec=9.982/9.982  aiv_mte3=0.187/0.263
+  144 rows median/max us  aic=13.794/14.441  aic_cube=11.171/11.171  aic_mte1=4.356/4.481  aic_mte2=8.822/9.376  aic_fixpipe=9.240/9.242  aiv=13.928/14.653  aiv_vec=9.012/10.021  aiv_mte3=0.174/0.359
+E34 clean-1  15.5570 us  MFU 72.95%  276.08 TFLOPS  BWU 8.46%  135.33 GB/s  current/rated MHz 1650/1650
+  longest AIV 14.8291 us on block 24 vector0
+  160 rows median/max us  aic=14.441/14.576  aic_cube=12.412/12.412  aic_mte1=3.965/4.019  aic_mte2=9.108/9.187  aic_fixpipe=9.088/9.088  aiv=14.633/14.761  aiv_vec=9.992/9.992  aiv_mte3=0.209/0.264
+  144 rows median/max us  aic=13.798/14.728  aic_cube=11.171/11.171  aic_mte1=4.247/4.365  aic_mte2=8.824/9.848  aic_fixpipe=8.730/8.749  aiv=13.851/14.829  aiv_vec=9.022/10.030  aiv_mte3=0.157/0.281
+E30 clean-1  15.6290 us  MFU 72.61%  274.81 TFLOPS  BWU 8.42%  134.71 GB/s  current/rated MHz 1650/1650
+  longest AIV 14.9461 us on block 1 vector0
+  160 rows median/max us  aic=14.603/14.673  aic_cube=12.412/12.412  aic_mte1=4.385/4.461  aic_mte2=8.902/9.079  aic_fixpipe=13.899/13.979  aiv=14.725/14.946  aiv_vec=9.992/9.992  aiv_mte3=0.217/0.367
+  144 rows median/max us  aic=13.870/14.678  aic_cube=11.171/11.171  aic_mte1=4.422/4.532  aic_mte2=8.582/9.395  aic_fixpipe=12.498/12.716  aiv=13.850/14.828  aiv_vec=9.022/10.030  aiv_mte3=0.158/0.361
+E30 clean-2  15.9530 us  MFU 71.14%  269.23 TFLOPS  BWU 8.25%  131.97 GB/s  current/rated MHz 1650/1650
+  longest AIV 15.2824 us on block 3 vector0
+  160 rows median/max us  aic=14.763/15.022  aic_cube=12.412/12.412  aic_mte1=4.340/4.469  aic_mte2=8.755/8.899  aic_fixpipe=13.863/13.955  aiv=14.875/15.282  aiv_vec=9.992/9.992  aiv_mte3=0.187/0.265
+  144 rows median/max us  aic=13.666/14.496  aic_cube=11.171/11.171  aic_mte1=4.417/4.490  aic_mte2=8.666/9.239  aic_fixpipe=12.512/12.704  aiv=13.722/14.649  aiv_vec=9.022/10.030  aiv_mte3=0.158/0.283
+E34 clean-2  15.5620 us  MFU 72.92%  275.99 TFLOPS  BWU 8.46%  135.29 GB/s  current/rated MHz 1650/1650
+  longest AIV 14.9036 us on block 3 vector0
+  160 rows median/max us  aic=14.428/14.642  aic_cube=12.412/12.412  aic_mte1=3.964/4.035  aic_mte2=9.103/9.235  aic_fixpipe=9.088/9.088  aiv=14.566/14.904  aiv_vec=9.992/9.992  aiv_mte3=0.188/0.266
+  144 rows median/max us  aic=13.760/14.654  aic_cube=11.171/11.171  aic_mte1=4.299/4.428  aic_mte2=8.696/9.408  aic_fixpipe=8.730/8.749  aiv=13.784/14.755  aiv_vec=9.022/10.030  aiv_mte3=0.157/0.313
+E35 clean-2  15.7590 us  MFU 72.01%  272.54 TFLOPS  BWU 8.35%  133.60 GB/s  current/rated MHz 1650/1650
+  longest AIV 15.0794 us on block 0 vector1
+  160 rows median/max us  aic=14.610/14.858  aic_cube=12.412/12.412  aic_mte1=4.165/4.188  aic_mte2=9.011/9.135  aic_fixpipe=9.327/9.327  aiv=14.780/15.079  aiv_vec=9.982/9.982  aiv_mte3=0.193/0.262
+  144 rows median/max us  aic=13.992/14.787  aic_cube=11.171/11.171  aic_mte1=4.346/4.498  aic_mte2=8.770/9.509  aic_fixpipe=9.240/9.242  aiv=14.047/14.973  aiv_vec=9.012/10.021  aiv_mte3=0.172/0.367
+E35 clean-3  15.6800 us  MFU 72.37%  273.91 TFLOPS  BWU 8.39%  134.27 GB/s  current/rated MHz 1650/1650
+  longest AIV 14.9830 us on block 1 vector1
+  160 rows median/max us  aic=14.702/14.738  aic_cube=12.412/12.412  aic_mte1=4.202/4.361  aic_mte2=8.969/9.137  aic_fixpipe=9.327/9.327  aiv=14.798/14.983  aiv_vec=9.982/9.982  aiv_mte3=0.195/0.262
+  144 rows median/max us  aic=13.675/14.222  aic_cube=11.171/11.171  aic_mte1=4.317/4.475  aic_mte2=8.887/9.945  aic_fixpipe=9.240/9.242  aiv=13.774/14.368  aiv_vec=9.012/10.021  aiv_mte3=0.178/0.338
+E34 clean-3  15.7100 us  MFU 72.24%  273.39 TFLOPS  BWU 8.38%  134.01 GB/s  current/rated MHz 1650/1650
+  longest AIV 15.0442 us on block 0 vector0
+  160 rows median/max us  aic=14.518/14.830  aic_cube=12.412/12.412  aic_mte1=4.008/4.045  aic_mte2=9.092/9.210  aic_fixpipe=9.088/9.088  aiv=14.687/15.044  aiv_vec=9.992/9.992  aiv_mte3=0.194/0.265
+  144 rows median/max us  aic=13.650/14.293  aic_cube=11.171/11.171  aic_mte1=4.273/4.443  aic_mte2=8.835/9.676  aic_fixpipe=8.730/8.749  aiv=13.688/14.477  aiv_vec=9.022/10.030  aiv_mte3=0.158/0.217
+E30 clean-3  15.4980 us  MFU 73.22%  277.13 TFLOPS  BWU 8.49%  135.85 GB/s  current/rated MHz 1650/1650
+  longest AIV 14.8442 us on block 3 vector0
+  160 rows median/max us  aic=14.561/14.608  aic_cube=12.412/12.412  aic_mte1=4.317/4.372  aic_mte2=8.853/8.986  aic_fixpipe=13.837/13.926  aiv=14.699/14.844  aiv_vec=9.992/9.992  aiv_mte3=0.188/0.279
+  144 rows median/max us  aic=13.830/14.619  aic_cube=11.171/11.171  aic_mte1=4.417/4.548  aic_mte2=8.692/9.181  aic_fixpipe=12.554/12.696  aiv=13.890/14.700  aiv_vec=9.022/10.030  aiv_mte3=0.159/0.384
+E30 median 15.5635 us  MFU 72.92%  275.96 TFLOPS  BWU 8.45%  135.27 GB/s  [15.492, 15.629, 15.953, 15.498]
+E34 median 15.6360 us  MFU 72.58%  274.68 TFLOPS  BWU 8.42%  134.65 GB/s  [15.754, 15.557, 15.562, 15.71]
+  vs E30  2/4 wins, median paired saving -0.0700 us
+E35 median 15.8655 us  MFU 71.53%  270.71 TFLOPS  BWU 8.29%  132.70 GB/s  [16.079, 15.972, 15.759, 15.68]
+  vs E30  1/4 wins, median paired saving -0.2625 us
+  vs E34  1/4 wins, median paired saving -0.2610 us
+E30 diagnostic only, expected MMAD/FIXP per sampled Cube (128, 64)
+  core0.cubecore (42, 21) INCOMPLETE
+  core1.cubecore (35, 24) INCOMPLETE
+  core2.cubecore (35, 21) INCOMPLETE
+  core3.cubecore (36, 22) INCOMPLETE
+  core4.cubecore (39, 20) INCOMPLETE
+  core5.cubecore (36, 24) INCOMPLETE
+  Partial debug_line coverage: 1956/2479 (78.9%) events have args.code.
+E34 diagnostic only, expected MMAD/FIXP per sampled Cube (128, 64)
+  core0.cubecore (36, 23) INCOMPLETE
+  core1.cubecore (25, 19) INCOMPLETE
+  core2.cubecore (34, 18) INCOMPLETE
+  core3.cubecore (25, 18) INCOMPLETE
+  core4.cubecore (26, 16) INCOMPLETE
+  core5.cubecore (28, 18) INCOMPLETE
+  Partial debug_line coverage: 2240/2763 (81.1%) events have args.code.
