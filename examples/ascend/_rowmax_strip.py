@@ -9,6 +9,8 @@ ROWMAX_UNIFORM=1 moves the tail split to the final store.
 ROWMAX_RESIDENT=1 keeps A in L0A across N.
 ROWMAX_FULL_K=1 with ROWMAX_RESIDENT=1 uses a single K128 MMAD per MAD_N.
 ROWMAX_INTERLEAVE=1 requests a drain after each MAD_N result.
+ROWMAX_RING3=1 rotates three L0C and UB slots with resident A.
+ROWMAX_SWAP_TAIL=1 exchanges the work of blocks 18 and 27.
 
 Optional f16 epilogue (ROWMAX_F16=1) splits the strip's L0C into two M sub-tiles
 so each AIV can drain its own zero-origin L0C tile and convert fp32 -> fp16
@@ -51,7 +53,8 @@ def _strip_geometry():
     return block_m, block_n, mad_n, num_m_tiles
 
 
-def build_strip(config, *, target=None):
+def build_strip(config, *, target=None, diagnostic=None):
+    """Build the row-max kernel. E17B/C are partial-output probes for probe_mfu.py only."""
     import tilelang
     import tilelang.ascend.language as T
 
@@ -71,6 +74,17 @@ def build_strip(config, *, target=None):
     uniform = os.environ.get("ROWMAX_UNIFORM") == "1"
     resident = os.environ.get("ROWMAX_RESIDENT") == "1"
     interleave = os.environ.get("ROWMAX_INTERLEAVE") == "1"
+    ring3 = os.environ.get("ROWMAX_RING3") == "1"
+    swap_tail = os.environ.get("ROWMAX_SWAP_TAIL") == "1"
+    if diagnostic not in (None, "E17B", "E17C"):
+        raise ValueError(f"Unknown row-max diagnostic {diagnostic}")
+    if ring3 or swap_tail or diagnostic:
+        if not resident or uniform or full_k or interleave:
+            raise ValueError("R5 variants require the E8 resident K64 schedule with separate tail handling")
+    # Three padded 160x128 FP32 slots use 240 KiB of L0C. B still loads 256 columns.
+    result_slots = 3 if ring3 else num_mad_n_tiles
+    if ring3:
+        epilogue_versions = 3
     # Interleaving drains each MAD_N before issuing the next group of GEMMs.
     group_size = 1 if interleave else num_mad_n_tiles
     num_groups = num_mad_n_tiles // group_size
@@ -112,13 +126,14 @@ def build_strip(config, *, target=None):
 
     def make_compute(tile_m: int, num_tiles: int):
         @T.macro
-        def _compute(l1a, l1b, l0a, l0b, l0c, actual_m, actual_n, first_n):
+        def _compute(l1a, l1b, l0a, l0b, l0c, actual_m, actual_n, first_n, n_tile):
             for m_mad_tile_idx in T.Unroll(num_tiles, explicit=True):
                 m_mad_idx = m_mad_tile_idx * tile_m
                 if m_mad_idx < actual_m:
                     eff_mad_m = _clamp(actual_m - m_mad_idx, 0, tile_m)
                     for local_n in T.Unroll(group_size, explicit=True):
                         n_mad_tile_idx = first_n + local_n
+                        slot = (n_tile * num_mad_n_tiles + n_mad_tile_idx) % result_slots if ring3 else n_mad_tile_idx
                         n_mad_idx = n_mad_tile_idx * MAD_N
                         if n_mad_idx < actual_n:
                             eff_mad_n = _clamp(actual_n - n_mad_idx, 0, MAD_N)
@@ -147,7 +162,7 @@ def build_strip(config, *, target=None):
                                     T.gemm(
                                         l0a[k_mad_tile_idx, 0:eff_mad_m, 0:eff_mad_k] if resident else l0a[0:eff_mad_m, 0:eff_mad_k],
                                         l0b[0:eff_mad_n, 0:eff_mad_k],
-                                        l0c[m_mad_tile_idx, n_mad_tile_idx, 0:eff_mad_m, 0:eff_mad_n],
+                                        l0c[m_mad_tile_idx, slot, 0:eff_mad_m, 0:eff_mad_n],
                                         transpose_B=True,
                                         clear_accum=k_mad_tile_idx == 0,
                                         unit_flag_ctrl=T.Select(k_mad_tile_idx + 1 >= num_k_mad, 3, 2),
@@ -156,6 +171,10 @@ def build_strip(config, *, target=None):
         return _compute
 
     def make_accumulate_f32(full_rows: int, half_rows: int):
+        # Keep the full transfer and credit protocol for both probes. Read one
+        # row per AIV in B and all rows in C, retaining lane zero across tiles.
+        read_rows = 1 if diagnostic == "E17B" else half_rows
+
         @T.macro
         def _acc(epilogue_ub, max_ub, l0c, mad_n_idx, sid):
             T.dual_copy(
@@ -166,7 +185,7 @@ def build_strip(config, *, target=None):
             with T.SimdVF():
                 mask_full = T.simd.pset(32, "PAT_ALL")
                 mask_one = T.simd.pset(32, "PAT_VL1")
-                for r in T.serial(half_rows):
+                for r in T.serial(read_rows):
                     v0 = T.simd.vld(epilogue_ub[r, 0], "NORM")
                     v1 = T.simd.vld(epilogue_ub[r, 64], "NORM")
                     if MAD_N == 128:
@@ -180,7 +199,10 @@ def build_strip(config, *, target=None):
                             mask_full,
                         )
                     prev = T.simd.vld(max_ub[r, 0], "BRC_B32")
-                    merged = T.simd.vcmax(T.simd.vmax(row_max, prev, mask_full), mask_full)
+                    if diagnostic is None:
+                        merged = T.simd.vcmax(T.simd.vmax(row_max, prev, mask_full), mask_full)
+                    else:
+                        merged = T.simd.vmax(row_max, prev, mask_full)
                     T.simd.vsts(max_ub[r, 0], merged, mask_one, "ONEPT_B32")
 
         return _acc
@@ -240,7 +262,7 @@ def build_strip(config, *, target=None):
             l1b = T.alloc_l1((block_n, block_k), "bfloat16")
             l0a = T.alloc_l0a(l0a_shape, "bfloat16")
             l0b = T.alloc_l0b((MAD_N, MAD_K), "bfloat16")
-            l0c = T.alloc_l0c((num_mad_m_tiles, num_mad_n_tiles, full_tile_m, MAD_N), "float32")
+            l0c = T.alloc_l0c((num_mad_m_tiles, result_slots, full_tile_m, MAD_N), "float32")
             epilogue_ub = T.alloc_shared((epi_rows, MAD_N), epi_dtype)
             max_ub = T.alloc_shared((epi_rows, 1), "float32")
             version_map = {
@@ -259,7 +281,8 @@ def build_strip(config, *, target=None):
             T.set_mmad_direction("n")
             if block_idx < num_m_tiles:
                 # The last full-width read overlaps 48 input rows. Only the final store masks them.
-                m_idx = T.min(block_idx * block_m, M - block_m) if uniform else block_idx * block_m
+                strip = T.Select(block_idx == 18, 27, T.Select(block_idx == 27, 18, block_idx)) if swap_tail else block_idx
+                m_idx = T.min(block_idx * block_m, M - block_m) if uniform else strip * block_m
                 actual_m = block_m if uniform else T.min(M - m_idx, block_m)
                 T.fill(max_ub, NEG_BIG)
                 if hoist_a:
@@ -297,17 +320,19 @@ def build_strip(config, *, target=None):
                     for group in T.Unroll(num_groups, explicit=True):
                         first_n = group * group_size
                         if not has_tail or m_idx + block_m <= M:
-                            compute_full(l1a, l1b, l0a, l0b, l0c, actual_m, actual_n, first_n)
+                            compute_full(l1a, l1b, l0a, l0b, l0c, actual_m, actual_n, first_n, n_tile)
                         else:
-                            compute_tail(l1a, l1b, l0a, l0b, l0c, actual_m, actual_n, first_n)
+                            compute_tail(l1a, l1b, l0a, l0b, l0c, actual_m, actual_n, first_n, n_tile)
 
                         with T.Stage(1 if pipe_stages > 1 else 0):
                             for offset in T.Unroll(group_size, explicit=True):
                                 for _ in T.serial(1):
+                                    result = first_n + offset
+                                    slot = (n_tile * num_mad_n_tiles + result) % result_slots if ring3 else result
                                     if not has_tail or m_idx + block_m <= M:
-                                        acc_full(epilogue_ub, max_ub, l0c, first_n + offset, sid)
+                                        acc_full(epilogue_ub, max_ub, l0c, slot, sid)
                                     else:
-                                        acc_tail(epilogue_ub, max_ub, l0c, first_n + offset, sid)
+                                        acc_tail(epilogue_ub, max_ub, l0c, slot, sid)
 
                 with T.Stage(0):
                     for _ in T.serial(1):
