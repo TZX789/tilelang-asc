@@ -14,6 +14,8 @@ ROWMAX_SWAP_TAIL=1 exchanges the work of blocks 18 and 27.
 ROWMAX_SPLIT_TAIL=1 uses 28x144 main rows and splits the final 64 rows across N.
 ROWMAX_LARGE_FIRST=1 or ROWMAX_LARGE_LAST=1 puts four 160-row strips at
 the start or end of the grid. The other 24 strips each own 144 rows.
+With ROWMAX_LARGE_FIRST=1, ROWMAX_SPECIALIZE=1 selects a separate N loop
+per strip size and ROWMAX_L0B4=1 uses four K64 L0B slots.
 
 Optional f16 epilogue (ROWMAX_F16=1) splits the strip's L0C into two M sub-tiles
 so each AIV can drain its own zero-origin L0C tile and convert fp32 -> fp16
@@ -67,6 +69,10 @@ def build_strip(config, *, target=None, diagnostic=None, fixp_rows=None, replay=
     large_first = os.environ.get("ROWMAX_LARGE_FIRST") == "1"
     large_last = os.environ.get("ROWMAX_LARGE_LAST") == "1"
     mixed_rows = large_first or large_last
+    specialize = os.environ.get("ROWMAX_SPECIALIZE") == "1"
+    l0b4 = os.environ.get("ROWMAX_L0B4") == "1"
+    if (specialize or l0b4) and not large_first:
+        raise ValueError("R8 variants require ROWMAX_LARGE_FIRST=1")
     if sum((large_first, large_last, split_tail, fixp_rows is not None)) > 1:
         raise ValueError("Select only one row partition or FIXP probe")
     if replay and fixp_rows is None:
@@ -312,6 +318,60 @@ def build_strip(config, *, target=None, diagnostic=None, fixp_rows=None, replay=
     store_full = make_store(block_m, block_m // 2)
     store_tail = make_store(tail_m, tail_m // 2) if has_tail or split_tail else store_full
 
+    def make_sweep(large=None):
+        # A compile-time choice removes the unused compute and dual-copy
+        # branches before the backend inserts cross-core synchronization.
+        def _use_large(block_idx, m_idx):
+            return _is_full(block_idx, m_idx) if large is None else large
+
+        @T.macro
+        def _sweep(gm_a, gm_b, l1a, l1b, l0a, l0b, l0c, epilogue_ub, max_ub, block_idx, sid, m_idx, actual_m):
+            for n_tile in T.Pipelined(
+                num_n_tiles,
+                num_stages=pipe_stages,
+                annotations={"enable_offset": True} if replay else {"enable_offset": True, "multi_buffer_eligible": [l0c]},
+            ):
+                n_idx = n_tile * block_n
+                actual_n = T.min(N - n_idx, block_n)
+                if not replay:
+                    with T.Task():
+                        if not hoist_a:
+                            T.copy(
+                                gm_a[m_idx : m_idx + actual_m, 0:block_k],
+                                l1a[0:actual_m, 0:block_k],
+                                l2_cache_ctrl=l2a_ctrl,
+                            )
+                        T.copy(
+                            gm_b[n_idx : n_idx + actual_n, 0:block_k],
+                            l1b[0:actual_n, 0:block_k],
+                            l2_cache_ctrl=l2b_ctrl,
+                        )
+                for group in T.Unroll(num_groups, explicit=True):
+                    first_n = group * group_size
+                    if not replay:
+                        if _use_large(block_idx, m_idx):
+                            compute_full(l1a, l1b, l0a, l0b, l0c, actual_m, actual_n, first_n, n_tile)
+                        else:
+                            compute_tail(l1a, l1b, l0a, l0b, l0c, actual_m, actual_n, first_n, n_tile)
+
+                    with T.Stage(1 if pipe_stages > 1 else 0):
+                        for offset in T.Unroll(group_size, explicit=True):
+                            for _ in T.serial(1):
+                                result = first_n + offset
+                                slot = (n_tile * num_mad_n_tiles + result) % result_slots if ring3 else result
+                                if _use_large(block_idx, m_idx):
+                                    acc_full(epilogue_ub, max_ub, l0c, slot, sid)
+                                else:
+                                    acc_tail(epilogue_ub, max_ub, l0c, slot, sid)
+
+        return _sweep
+
+    if specialize:
+        sweep_large = make_sweep(True)
+        sweep_small = make_sweep(False)
+    else:
+        sweep = make_sweep()
+
     @T.prim_func
     def kernel(
         gm_a: T.Tensor((total_m, K), "bfloat16"),
@@ -330,7 +390,8 @@ def build_strip(config, *, target=None, diagnostic=None, fixp_rows=None, replay=
                 l1a: l1a_stages,
                 l1b: l1_stages,
                 l0a: l0a_versions,
-                l0b: config.num_l0_stages,
+                # K64 x N128 BF16 uses 16 KiB per slot, up to 64 KiB.
+                l0b: 4 if l0b4 else config.num_l0_stages,
                 epilogue_ub: epilogue_versions,
                 # max_ub is the cross-N running maximum: never version it.
                 max_ub: 1,
@@ -374,43 +435,13 @@ def build_strip(config, *, target=None, diagnostic=None, fixp_rows=None, replay=
                     # instead of consuming a new MMAD unit flag on every replay.
                     T.copy(gm_b[0:block_n, 0:block_k], l1b, l2_cache_ctrl=l2b_ctrl)
                     compute_full(l1a, l1b, l0a, l0b, l0c, actual_m, block_n, 0, 0)
-                for n_tile in T.Pipelined(
-                    num_n_tiles,
-                    num_stages=pipe_stages,
-                    annotations={"enable_offset": True} if replay else {"enable_offset": True, "multi_buffer_eligible": [l0c]},
-                ):
-                    n_idx = n_tile * block_n
-                    actual_n = T.min(N - n_idx, block_n)
-                    if not replay:
-                        with T.Task():
-                            if not hoist_a:
-                                T.copy(
-                                    gm_a[m_idx : m_idx + actual_m, 0:block_k],
-                                    l1a[0:actual_m, 0:block_k],
-                                    l2_cache_ctrl=l2a_ctrl,
-                                )
-                            T.copy(
-                                gm_b[n_idx : n_idx + actual_n, 0:block_k],
-                                l1b[0:actual_n, 0:block_k],
-                                l2_cache_ctrl=l2b_ctrl,
-                            )
-                    for group in T.Unroll(num_groups, explicit=True):
-                        first_n = group * group_size
-                        if not replay:
-                            if _is_full(block_idx, m_idx):
-                                compute_full(l1a, l1b, l0a, l0b, l0c, actual_m, actual_n, first_n, n_tile)
-                            else:
-                                compute_tail(l1a, l1b, l0a, l0b, l0c, actual_m, actual_n, first_n, n_tile)
-
-                        with T.Stage(1 if pipe_stages > 1 else 0):
-                            for offset in T.Unroll(group_size, explicit=True):
-                                for _ in T.serial(1):
-                                    result = first_n + offset
-                                    slot = (n_tile * num_mad_n_tiles + result) % result_slots if ring3 else result
-                                    if _is_full(block_idx, m_idx):
-                                        acc_full(epilogue_ub, max_ub, l0c, slot, sid)
-                                    else:
-                                        acc_tail(epilogue_ub, max_ub, l0c, slot, sid)
+                if specialize:
+                    if _is_full(block_idx, m_idx):
+                        sweep_large(gm_a, gm_b, l1a, l1b, l0a, l0b, l0c, epilogue_ub, max_ub, block_idx, sid, m_idx, block_m)
+                    else:
+                        sweep_small(gm_a, gm_b, l1a, l1b, l0a, l0b, l0c, epilogue_ub, max_ub, block_idx, sid, m_idx, tail_m)
+                else:
+                    sweep(gm_a, gm_b, l1a, l1b, l0a, l0b, l0c, epilogue_ub, max_ub, block_idx, sid, m_idx, actual_m)
 
                 with T.Stage(0):
                     for _ in T.serial(1):

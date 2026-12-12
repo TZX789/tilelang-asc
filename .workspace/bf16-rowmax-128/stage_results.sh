@@ -7,7 +7,7 @@ if [[ ${1-} == --dry-run ]]; then
     dry_run=true
     shift
 fi
-run=${1-mfu80-r7}
+run=${1-mfu80-r8}
 if (( $# > 1 )) || [[ ! $run =~ ^[[:alnum:]][[:alnum:]_.-]*$ ]]; then
     printf 'Usage: %s [--dry-run] [RUN_ID]\n' "$0" >&2
     exit 2
@@ -23,7 +23,9 @@ cd -- "$run"
 
 # Only inspect the runner's output locations. A matching filename in a
 # profiler dump, backup or unrelated variant must not enter the index.
-if [[ $run == mfu80-r7 ]]; then
+if [[ $run == mfu80-r8 ]]; then
+    variants=(E20A E22 E23)
+elif [[ $run == mfu80-r7 ]]; then
     variants=(E8 E20A E20B)
 else
     variants=(.)  # Standalone captures put trace files at the run root.

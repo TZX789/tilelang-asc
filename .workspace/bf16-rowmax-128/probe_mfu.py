@@ -9,11 +9,14 @@ R6: --capture EMPTY_DIR --r6 --repeats 2 runs E8, E16, E18, E17D and
 the E19 FIXP sweep. M computes every tile and R replays the first tile.
 R7: --capture EMPTY_DIR --r7 --repeats 4 compares E8, E20A (160 rows
 first) and E20B (160 rows last), then traces the fastest median for E21.
+R8: --capture EMPTY_DIR --r8 --repeats 4 compares E20A, E22 (separate N
+loops) and E23 (four L0B slots), then traces the fastest median.
 """
 
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from contextlib import redirect_stdout
 import csv
 import gzip
@@ -138,7 +141,7 @@ def summarize(directory, *, variant=None, per_core=None):
 
 
 FIXP_PROBES = {f"E19{mode}{rows}": (rows, mode == "R") for rows in (128, 144, 148, 160) for mode in ("M", "R")}
-LARGE_BLOCKS = {"E20A": range(4), "E20B": range(24, 28)}
+LARGE_BLOCKS = {"E20A": range(4), "E20B": range(24, 28), "E22": range(4), "E23": range(4)}
 EXPERIMENTS = {
     "control": (),
     "E7": ("UNIFORM",),
@@ -156,11 +159,14 @@ EXPERIMENTS = {
     **{name: ("RESIDENT",) for name in FIXP_PROBES},
     "E20A": ("RESIDENT", "LARGE_FIRST"),
     "E20B": ("RESIDENT", "LARGE_LAST"),
+    "E22": ("RESIDENT", "LARGE_FIRST", "SPECIALIZE"),
+    "E23": ("RESIDENT", "LARGE_FIRST", "L0B4"),
 }
 PARTIAL = ("E17B", "E17C")
 DIAGNOSTICS = (*PARTIAL, *FIXP_PROBES)
 R6 = ("E8", "E16", "E18", "E17D", *FIXP_PROBES)
-R7 = ("E8", *LARGE_BLOCKS)
+R7 = ("E8", "E20A", "E20B")
+R8 = ("E20A", "E22", "E23")
 CORE_FIELDS = ("aic", "aic_cube", "aic_mte1", "aic_mte2", "aic_fixpipe", "aiv", "aiv_vec", "aiv_mte3")
 DEFAULT_COMPARISON = ("control", "E7", "E8", "E9", "E10", "E11")
 
@@ -329,12 +335,36 @@ def include_error(summary, log):
         print("\n".join(lines[-60:]) or "(empty log)", file=summary)
 
 
+def trace_coverage(archive, summary):
+    """Audit instruction counts independently of the profiler's truncation warning."""
+    with gzip.open(archive, "rt", encoding="utf-8") as stream:
+        raw = json.load(stream)
+    events = raw.get("traceEvents", []) if isinstance(raw, dict) else raw
+    counts = {}
+    for event in events:
+        if not isinstance(event, dict) or event.get("ph") != "X":
+            continue
+        core = str(event.get("pid", ""))
+        if core.endswith(".cubecore"):
+            counts.setdefault(core, Counter())[event.get("name")] += 1
+    # Both strip heights sweep 16 N tiles, each with two 128-column
+    # results. Each result takes two K64 MMADs and one FIXP transfer.
+    incomplete = not counts
+    for core, ops in sorted(counts.items()):
+        mmads, transfers = ops["MMAD"], ops["FIX_L0C_TO_UB"]
+        print(f"  {core} MMAD {mmads}/64, FIXP {transfers}/32", file=summary)
+        incomplete |= (mmads, transfers) != (64, 32)
+    if incomplete:
+        print("E21 warning: unexpected instruction counts. Avoid inferring full-loop overlap from this trace.", file=summary)
+
+
 def trace_fastest(out, fastest, settings, summary):
     """Record E21 separately, even when other variants failed earlier."""
     print(f"E21 diagnostic only, tracing {fastest} after all clean rounds", file=summary)
     trace_dir = out / fastest
     try:
         capture_trace(trace_dir, settings)
+        trace_coverage(trace_dir / "trace.json.gz", summary)
         report_path = trace_dir / "waits.json"
         if report_path.is_file():
             report = json.loads(report_path.read_text())
@@ -344,7 +374,7 @@ def trace_fastest(out, fastest, settings, summary):
                 print(f"E21 warning: {warning}", file=summary)
         else:
             print(f"E21 needs offline parsing. Keep {fastest}/trace.json.gz and tl_kernel.asc", file=summary)
-    except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as exc:
+    except (subprocess.CalledProcessError, OSError, EOFError, ValueError, KeyError) as exc:
         print(f"E21 FAILED for {fastest}: {exc}", file=summary)
         include_error(summary, trace_dir / "diagnostic.log")
         include_error(summary, trace_dir / "parser.log")
@@ -496,10 +526,11 @@ if __name__ == "__main__":
     comparisons.add_argument("--compare", nargs="*", metavar="NAME", help="Variants in order, first is baseline. Choices: " + ", ".join(EXPERIMENTS))
     comparisons.add_argument("--r6", action="store_const", const=R6, dest="compare", help="Run E8, E16, E18, E17D and all E19 probes")
     comparisons.add_argument("--r7", action="store_true", help="Compare E8, E20A and E20B, then trace the fastest median")
-    parser.add_argument("--instr", action="store_const", const="baseline", help="Trace the baseline separately (--r7 traces the fastest)")
+    comparisons.add_argument("--r8", action="store_true", help="Compare E20A, E22 and E23, then trace the fastest median")
+    parser.add_argument("--instr", action="store_const", const="baseline", help="Trace the baseline separately (--r7 and --r8 trace the fastest)")
     args = parser.parse_args()
-    if args.r7:
-        args.compare = R7
+    if args.r7 or args.r8:
+        args.compare = R7 if args.r7 else R8
         args.instr = "fastest"
     if args.compare is not None:
         args.compare = args.compare or DEFAULT_COMPARISON
@@ -508,7 +539,7 @@ if __name__ == "__main__":
         if len(set(args.compare)) != len(args.compare) or set(args.compare) - EXPERIMENTS.keys():
             parser.error("Use unique comparison names from " + ", ".join(EXPERIMENTS))
     if args.repeats < 1 or ((args.instr or args.compare) and not args.capture):
-        parser.error("Use positive --repeats and specify --capture for --instr, --compare, --r6 or --r7")
+        parser.error("Use positive --repeats and specify --capture for --instr, --compare, --r6, --r7 or --r8")
     if args.partial_worker:
         if args.capture or args.debug_worker:
             parser.error("A diagnostic worker cannot run a capture or debug worker")
