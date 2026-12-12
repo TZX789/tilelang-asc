@@ -1,0 +1,195 @@
+E8 ('RESIDENT',) correctness passed
+E20A ('RESIDENT', 'LARGE_FIRST') correctness passed
+E20B ('RESIDENT', 'LARGE_LAST') correctness passed
+/home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r7/E8/clean-0  kernel_kernel  current/rated MHz 1650/1650
+Task 16.818 us, nominal MFU 67.48%  255.38 TFLOPS  BWU 7.85%  125.67 GB/s, target 14.1853 us
+  aic_cube     full strips min/median/max us 12.412/12.412/12.412  over budget 0/27
+  aic_mte1     full strips min/median/max us 4.104/4.233/4.428  over budget 0/27
+  aic_mte2     full strips min/median/max us 8.798/11.808/12.322  over budget 0/27
+  aic_fixpipe  full strips min/median/max us 13.609/13.782/14.108  over budget 0/27
+  aic          full strips min/median/max us 14.447/14.647/15.753  over budget 27/27
+  max aic_time(us) block 18  AIC 15.752728  FIXP 13.762424
+  max aic_fixpipe_time(us) block 4  AIC 14.580000  FIXP 14.107879
+  max AIV 16.076365 us on block 18 vector1
+  aiv_vec      full strips min/median/max us 4.907/4.907/5.042
+  aiv_mte3     full strips min/median/max us 0.095/0.241/0.379
+  block 18 AIC 15.752728 FIXP 13.762424 AIV0/1 15.999393/16.076365 us
+  block 27 AIC 12.047879 FIXP 10.323030 AIV0/1 12.294545/12.146667 us
+/home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r7/E20A/clean-0  kernel_kernel  current/rated MHz 1650/1650
+Task 15.645 us, nominal MFU 72.54%  274.53 TFLOPS  BWU 8.44%  135.09 GB/s, target 14.1853 us
+  aic_cube     full strips min/median/max us 11.171/11.171/12.412  over budget 0/28
+  aic_mte1     full strips min/median/max us 4.148/4.290/4.525  over budget 0/28
+  aic_mte2     full strips min/median/max us 10.938/11.715/12.069  over budget 0/28
+  aic_fixpipe  full strips min/median/max us 12.503/12.858/14.065  over budget 0/28
+  aic          full strips min/median/max us 13.586/13.839/14.635  over budget 6/28
+  160 rows median us aic=14.561 aic_cube=12.412 aic_fixpipe=13.969 aiv=14.768 aiv_mte3=0.196  max AIV 14.946060 us on block 0
+  144 rows median us aic=13.816 aic_cube=11.171 aic_fixpipe=12.801 aiv=14.016 aiv_mte3=0.217  max AIV 14.609091 us on block 22
+  max aic_time(us) block 0  AIC 14.635152  FIXP 13.761212
+  max aic_fixpipe_time(us) block 3  AIC 14.566667  FIXP 14.064849
+  max AIV 14.946060 us on block 0 vector1
+  aiv_vec      full strips min/median/max us 4.771/4.771/5.236
+  aiv_mte3     full strips min/median/max us 0.067/0.217/0.345
+  block 18 AIC 13.939394 FIXP 12.585455 AIV0/1 14.083031/14.252121 us
+  block 27 AIC 13.831515 FIXP 12.796969 AIV0/1 13.968485/14.142425 us
+/home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r7/E20B/clean-0  kernel_kernel  current/rated MHz 1650/1650
+Task 16.845 us, nominal MFU 67.37%  254.97 TFLOPS  BWU 7.84%  125.47 GB/s, target 14.1853 us
+  aic_cube     full strips min/median/max us 11.171/11.171/12.412  over budget 0/28
+  aic_mte1     full strips min/median/max us 4.100/4.275/4.462  over budget 0/28
+  aic_mte2     full strips min/median/max us 8.393/10.975/11.588  over budget 0/28
+  aic_fixpipe  full strips min/median/max us 12.413/12.674/13.822  over budget 0/28
+  aic          full strips min/median/max us 13.292/13.640/15.785  over budget 11/28
+  160 rows median us aic=15.196 aic_cube=12.412 aic_fixpipe=13.750 aiv=15.353 aiv_mte3=0.201  max AIV 16.104242 us on block 24
+  144 rows median us aic=13.458 aic_cube=11.171 aic_fixpipe=12.583 aiv=13.722 aiv_mte3=0.228  max AIV 14.841212 us on block 14
+  max aic_time(us) block 24  AIC 15.785455  FIXP 13.761212
+  max aic_fixpipe_time(us) block 25  AIC 15.442424  FIXP 13.822424
+  max AIV 16.104242 us on block 24 vector1
+  aiv_vec      full strips min/median/max us 4.771/4.771/5.236
+  aiv_mte3     full strips min/median/max us 0.074/0.228/0.386
+  block 18 AIC 14.525455 FIXP 12.573939 AIV0/1 14.579394/14.741818 us
+  block 27 AIC 14.824848 FIXP 13.652727 AIV0/1 14.960000/15.124243 us
+/home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r7/E20B/clean-1  kernel_kernel  current/rated MHz 1650/1650
+Task 16.514 us, nominal MFU 68.72%  260.08 TFLOPS  BWU 8.00%  127.98 GB/s, target 14.1853 us
+  aic_cube     full strips min/median/max us 11.171/11.171/12.412  over budget 0/28
+  aic_mte1     full strips min/median/max us 4.148/4.303/4.462  over budget 0/28
+  aic_mte2     full strips min/median/max us 9.577/11.197/11.675  over budget 0/28
+  aic_fixpipe  full strips min/median/max us 12.416/12.719/13.810  over budget 0/28
+  aic          full strips min/median/max us 13.325/13.670/15.469  over budget 7/28
+  160 rows median us aic=14.849 aic_cube=12.412 aic_fixpipe=13.784 aiv=15.083 aiv_mte3=0.204  max AIV 15.789091 us on block 24
+  144 rows median us aic=13.447 aic_cube=11.171 aic_fixpipe=12.593 aiv=13.696 aiv_mte3=0.227  max AIV 14.687879 us on block 18
+  max aic_time(us) block 24  AIC 15.469090  FIXP 13.810303
+  max aic_fixpipe_time(us) block 24  AIC 15.469090  FIXP 13.810303
+  max AIV 15.789091 us on block 24 vector1
+  aiv_vec      full strips min/median/max us 4.771/4.771/5.236
+  aiv_mte3     full strips min/median/max us 0.074/0.227/0.378
+  block 18 AIC 14.469697 FIXP 12.464849 AIV0/1 14.523637/14.687879 us
+  block 27 AIC 14.805454 FIXP 13.805454 AIV0/1 14.940606/15.104849 us
+/home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r7/E20A/clean-1  kernel_kernel  current/rated MHz 1650/1650
+Task 15.740 us, nominal MFU 72.10%  272.87 TFLOPS  BWU 8.39%  134.28 GB/s, target 14.1853 us
+  aic_cube     full strips min/median/max us 11.171/11.171/12.412  over budget 0/28
+  aic_mte1     full strips min/median/max us 4.106/4.268/4.375  over budget 0/28
+  aic_mte2     full strips min/median/max us 10.061/11.378/11.910  over budget 0/28
+  aic_fixpipe  full strips min/median/max us 12.442/12.666/14.097  over budget 0/28
+  aic          full strips min/median/max us 13.588/13.999/14.773  over budget 12/28
+  160 rows median us aic=14.628 aic_cube=12.412 aic_fixpipe=14.005 aiv=14.821 aiv_mte3=0.194  max AIV 15.020606 us on block 1
+  144 rows median us aic=13.911 aic_cube=11.171 aic_fixpipe=12.584 aiv=14.095 aiv_mte3=0.223  max AIV 14.970909 us on block 18
+  max aic_time(us) block 1  AIC 14.773334  FIXP 14.096970
+  max aic_fixpipe_time(us) block 1  AIC 14.773334  FIXP 14.096970
+  max AIV 15.020606 us on block 1 vector1
+  aiv_vec      full strips min/median/max us 4.771/4.771/5.236
+  aiv_mte3     full strips min/median/max us 0.067/0.220/0.384
+  block 18 AIC 14.607879 FIXP 12.448484 AIV0/1 14.752121/14.970909 us
+  block 27 AIC 13.803637 FIXP 12.626060 AIV0/1 13.939394/14.105454 us
+/home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r7/E8/clean-1  kernel_kernel  current/rated MHz 1650/1650
+Task 16.818 us, nominal MFU 67.48%  255.38 TFLOPS  BWU 7.85%  125.67 GB/s, target 14.1853 us
+  aic_cube     full strips min/median/max us 12.412/12.412/12.412  over budget 0/27
+  aic_mte1     full strips min/median/max us 4.127/4.256/4.387  over budget 0/27
+  aic_mte2     full strips min/median/max us 8.319/10.256/12.313  over budget 0/27
+  aic_fixpipe  full strips min/median/max us 13.673/13.780/14.059  over budget 0/27
+  aic          full strips min/median/max us 14.423/14.940/15.845  over budget 27/27
+  max aic_time(us) block 19  AIC 15.845454  FIXP 13.780000
+  max aic_fixpipe_time(us) block 6  AIC 14.542424  FIXP 14.059394
+  max AIV 16.067272 us on block 19 vector1
+  aiv_vec      full strips min/median/max us 4.907/4.907/5.042
+  aiv_mte3     full strips min/median/max us 0.090/0.215/0.390
+  block 18 AIC 15.649091 FIXP 13.755757 AIV0/1 15.792121/15.961212 us
+  block 27 AIC 11.375152 FIXP 10.171515 AIV0/1 11.675757/11.472121 us
+/home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r7/E8/clean-2  kernel_kernel  current/rated MHz 1650/1650
+Task 16.816 us, nominal MFU 67.48%  255.41 TFLOPS  BWU 7.86%  125.69 GB/s, target 14.1853 us
+  aic_cube     full strips min/median/max us 12.412/12.412/12.412  over budget 0/27
+  aic_mte1     full strips min/median/max us 4.119/4.239/4.395  over budget 0/27
+  aic_mte2     full strips min/median/max us 8.419/10.704/12.330  over budget 0/27
+  aic_fixpipe  full strips min/median/max us 13.650/13.788/14.056  over budget 0/27
+  aic          full strips min/median/max us 14.460/14.759/15.753  over budget 27/27
+  max aic_time(us) block 18  AIC 15.753333  FIXP 13.766666
+  max aic_fixpipe_time(us) block 6  AIC 14.546667  FIXP 14.056364
+  max AIV 16.066061 us on block 18 vector1
+  aiv_vec      full strips min/median/max us 4.907/4.907/5.042
+  aiv_mte3     full strips min/median/max us 0.081/0.224/0.359
+  block 18 AIC 15.753333 FIXP 13.766666 AIV0/1 15.896363/16.066061 us
+  block 27 AIC 12.113939 FIXP 11.042424 AIV0/1 12.207879/12.370303 us
+/home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r7/E20A/clean-2  kernel_kernel  current/rated MHz 1650/1650
+Task 15.863 us, nominal MFU 71.54%  270.75 TFLOPS  BWU 8.33%  133.24 GB/s, target 14.1853 us
+  aic_cube     full strips min/median/max us 11.171/11.171/12.412  over budget 0/28
+  aic_mte1     full strips min/median/max us 4.064/4.285/4.461  over budget 0/28
+  aic_mte2     full strips min/median/max us 9.983/10.850/11.263  over budget 0/28
+  aic_fixpipe  full strips min/median/max us 12.438/12.625/13.979  over budget 0/28
+  aic          full strips min/median/max us 13.201/13.627/14.859  over budget 6/28
+  160 rows median us aic=14.744 aic_cube=12.412 aic_fixpipe=13.782 aiv=14.938 aiv_mte3=0.194  max AIV 15.189697 us on block 3
+  144 rows median us aic=13.597 aic_cube=11.171 aic_fixpipe=12.551 aiv=13.814 aiv_mte3=0.198  max AIV 14.535758 us on block 22
+  max aic_time(us) block 3  AIC 14.859394  FIXP 13.775758
+  max aic_fixpipe_time(us) block 2  AIC 14.475151  FIXP 13.978787
+  max AIV 15.189697 us on block 3 vector1
+  aiv_vec      full strips min/median/max us 4.771/4.771/5.236
+  aiv_mte3     full strips min/median/max us 0.067/0.198/0.344
+  block 18 AIC 14.200000 FIXP 12.453939 AIV0/1 14.343637/14.514545 us
+  block 27 AIC 13.646061 FIXP 12.437575 AIV0/1 13.816363/13.949697 us
+/home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r7/E20B/clean-2  kernel_kernel  current/rated MHz 1650/1650
+Task 16.453 us, nominal MFU 68.97%  261.04 TFLOPS  BWU 8.03%  128.46 GB/s, target 14.1853 us
+  aic_cube     full strips min/median/max us 11.171/11.171/12.412  over budget 0/28
+  aic_mte1     full strips min/median/max us 4.112/4.284/4.436  over budget 0/28
+  aic_mte2     full strips min/median/max us 9.597/11.218/11.633  over budget 0/28
+  aic_fixpipe  full strips min/median/max us 12.421/12.778/14.033  over budget 0/28
+  aic          full strips min/median/max us 13.291/13.599/15.410  over budget 6/28
+  160 rows median us aic=14.802 aic_cube=12.412 aic_fixpipe=13.868 aiv=15.021 aiv_mte3=0.198  max AIV 15.729091 us on block 24
+  144 rows median us aic=13.494 aic_cube=11.171 aic_fixpipe=12.672 aiv=13.726 aiv_mte3=0.214  max AIV 14.495757 us on block 15
+  max aic_time(us) block 24  AIC 15.410303  FIXP 13.768485
+  max aic_fixpipe_time(us) block 27  AIC 14.781818  FIXP 14.032727
+  max AIV 15.729091 us on block 24 vector1
+  aiv_vec      full strips min/median/max us 4.771/4.771/5.236
+  aiv_mte3     full strips min/median/max us 0.074/0.214/0.441
+  block 18 AIC 14.196970 FIXP 12.497576 AIV0/1 14.250909/14.413333 us
+  block 27 AIC 14.781818 FIXP 14.032727 AIV0/1 14.916364/15.085455 us
+/home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r7/E20B/clean-3  kernel_kernel  current/rated MHz 1650/1650
+Task 16.404 us, nominal MFU 69.18%  261.82 TFLOPS  BWU 8.05%  128.84 GB/s, target 14.1853 us
+  aic_cube     full strips min/median/max us 11.171/11.171/12.412  over budget 0/28
+  aic_mte1     full strips min/median/max us 4.163/4.308/4.436  over budget 0/28
+  aic_mte2     full strips min/median/max us 9.579/11.131/11.722  over budget 0/28
+  aic_fixpipe  full strips min/median/max us 12.444/12.766/13.943  over budget 0/28
+  aic          full strips min/median/max us 13.340/13.633/15.365  over budget 9/28
+  160 rows median us aic=15.022 aic_cube=12.412 aic_fixpipe=13.824 aiv=15.208 aiv_mte3=0.197  max AIV 15.687273 us on block 24
+  144 rows median us aic=13.497 aic_cube=11.171 aic_fixpipe=12.665 aiv=13.720 aiv_mte3=0.226  max AIV 14.867272 us on block 22
+  max aic_time(us) block 24  AIC 15.365455  FIXP 13.738182
+  max aic_fixpipe_time(us) block 26  AIC 15.049697  FIXP 13.943030
+  max AIV 15.687273 us on block 24 vector1
+  aiv_vec      full strips min/median/max us 4.771/4.771/5.236
+  aiv_mte3     full strips min/median/max us 0.073/0.223/0.364
+  block 18 AIC 14.446667 FIXP 12.546061 AIV0/1 14.500000/14.661819 us
+  block 27 AIC 14.890909 FIXP 13.790303 AIV0/1 15.026061/15.191515 us
+/home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r7/E20A/clean-3  kernel_kernel  current/rated MHz 1650/1650
+Task 15.698 us, nominal MFU 72.29%  273.60 TFLOPS  BWU 8.41%  134.64 GB/s, target 14.1853 us
+  aic_cube     full strips min/median/max us 11.171/11.171/12.412  over budget 0/28
+  aic_mte1     full strips min/median/max us 4.058/4.314/4.441  over budget 0/28
+  aic_mte2     full strips min/median/max us 10.015/11.199/11.587  over budget 0/28
+  aic_fixpipe  full strips min/median/max us 12.384/12.703/14.141  over budget 0/28
+  aic          full strips min/median/max us 13.431/13.881/14.632  over budget 11/28
+  160 rows median us aic=14.602 aic_cube=12.412 aic_fixpipe=13.872 aiv=14.811 aiv_mte3=0.217  max AIV 15.018788 us on block 2
+  144 rows median us aic=13.792 aic_cube=11.171 aic_fixpipe=12.624 aiv=14.014 aiv_mte3=0.227  max AIV 14.916969 us on block 22
+  max aic_time(us) block 2  AIC 14.631516  FIXP 14.140606
+  max aic_fixpipe_time(us) block 2  AIC 14.631516  FIXP 14.140606
+  max AIV 15.018788 us on block 2 vector1
+  aiv_vec      full strips min/median/max us 4.771/4.771/5.236
+  aiv_mte3     full strips min/median/max us 0.066/0.227/0.476
+  block 18 AIC 14.540000 FIXP 12.472727 AIV0/1 14.684849/14.854546 us
+  block 27 AIC 13.768485 FIXP 12.726061 AIV0/1 13.993939/14.076970 us
+/home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r7/E8/clean-3  kernel_kernel  current/rated MHz 1650/1650
+Task 16.704 us, nominal MFU 67.94%  257.12 TFLOPS  BWU 7.91%  126.53 GB/s, target 14.1853 us
+  aic_cube     full strips min/median/max us 12.412/12.412/12.412  over budget 0/27
+  aic_mte1     full strips min/median/max us 4.127/4.244/4.368  over budget 0/27
+  aic_mte2     full strips min/median/max us 8.527/11.574/12.362  over budget 0/27
+  aic_fixpipe  full strips min/median/max us 13.676/13.811/14.113  over budget 0/27
+  aic          full strips min/median/max us 14.463/14.826/15.627  over budget 27/27
+  max aic_time(us) block 18  AIC 15.626667  FIXP 13.800000
+  max aic_fixpipe_time(us) block 5  AIC 14.613334  FIXP 14.112727
+  max AIV 15.964849 us on block 18 vector1
+  aiv_vec      full strips min/median/max us 4.907/4.907/5.042
+  aiv_mte3     full strips min/median/max us 0.081/0.212/0.392
+  block 18 AIC 15.626667 FIXP 13.800000 AIV0/1 15.768485/15.964849 us
+  block 27 AIC 12.030303 FIXP 10.872121 AIV0/1 12.132121/12.330303 us
+Target 14.1853 us at 80% MFU
+E8 median 16.817 us  MFU 67.48%  255.39 TFLOPS  BWU 7.85%  125.68 GB/s  E8/variant 1.000x  [16.818001, 16.818001, 16.816, 16.704]
+E20A median 15.719 us  MFU 72.19%  273.23 TFLOPS  BWU 8.40%  134.46 GB/s  E8/variant 1.070x  [15.645, 15.74, 15.863, 15.698]
+E20B median 16.483 us  MFU 68.85%  260.56 TFLOPS  BWU 8.01%  128.22 GB/s  E8/variant 1.020x  [16.844999, 16.514, 16.452999, 16.403999]
+E20A faster than E8 in 4/4 rounds, median paired saving +1.042 us
+E20B faster than E8 in 3/4 rounds, median paired saving +0.302 us
+E21 diagnostic only, tracing E20A after all clean rounds
+E21 sampled Cube IDs ['core0.cubecore', 'core1.cubecore', 'core2.cubecore', 'core3.cubecore', 'core4.cubecore', 'core5.cubecore'], 3076 instruction events
