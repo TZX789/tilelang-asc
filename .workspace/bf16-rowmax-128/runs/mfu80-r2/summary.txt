@@ -1,0 +1,29 @@
+Correctness checks passed
+/home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r2/clean-0  kernel_kernel  current/rated MHz 1650/1650
+Task 17.544 us, nominal MFU 64.68%, target 14.1853 us
+  aic_cube     full strips min/median/max us 12.412/12.412/12.412  over budget 0/27
+  aic_mte2     full strips min/median/max us 12.073/13.485/14.248  over budget 4/27
+  aic_fixpipe  full strips min/median/max us 13.981/14.985/15.745  over budget 24/27
+  aic          full strips min/median/max us 15.272/15.904/16.319  over budget 27/27
+  max aic_time(us) block 3  AIC 16.319393  FIXP 15.172728
+  max aic_fixpipe_time(us) block 2  AIC 16.235758  FIXP 15.745455
+  max AIV 16.643030 us on block 3 vector1
+/home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r2/clean-1  kernel_kernel  current/rated MHz 1650/1650
+Task 17.423 us, nominal MFU 65.13%, target 14.1853 us
+  aic_cube     full strips min/median/max us 12.412/12.412/12.412  over budget 0/27
+  aic_mte2     full strips min/median/max us 12.090/13.547/14.273  over budget 5/27
+  aic_fixpipe  full strips min/median/max us 14.019/14.968/15.641  over budget 24/27
+  aic          full strips min/median/max us 15.307/15.842/16.187  over budget 27/27
+  max aic_time(us) block 1  AIC 16.187273  FIXP 14.984848
+  max aic_fixpipe_time(us) block 5  AIC 16.135151  FIXP 15.640606
+  max AIV 16.432728 us on block 2 vector1
+/home/x00933219/tilelang-tzx/tilelang-asc/.workspace/bf16-rowmax-128/runs/mfu80-r2/clean-2  kernel_kernel  current/rated MHz 1650/1650
+Task 18.211 us, nominal MFU 62.32%, target 14.1853 us
+  aic_cube     full strips min/median/max us 12.412/12.412/12.412  over budget 0/27
+  aic_mte2     full strips min/median/max us 13.091/14.499/14.981  over budget 21/27
+  aic_fixpipe  full strips min/median/max us 14.833/15.602/16.084  over budget 27/27
+  aic          full strips min/median/max us 15.341/16.538/16.954  over budget 27/27
+  max aic_time(us) block 23  AIC 16.953939  FIXP 15.806666
+  max aic_fixpipe_time(us) block 26  AIC 16.852121  FIXP 16.084242
+  max AIV 17.292122 us on block 23 vector1
+Median 17.544 us, nominal MFU 64.68%
