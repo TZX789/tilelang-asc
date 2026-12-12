@@ -1,7 +1,8 @@
 """Analyze the saved 148-row run or profile a 28-AIC 950PR.
 
-Use --capture EMPTY_DIR --compare for the control and E7-E11 in alternating
-order. Use --capture EMPTY_DIR --instr for the original control plus debug trace.
+Use --capture EMPTY_DIR --compare E8 E12 --instr for alternating K64/K128
+runs and an E8 trace. With no names, --compare runs the original control and
+E7-E11. The optional debug trace always profiles the first variant separately.
 """
 
 from __future__ import annotations
@@ -21,8 +22,23 @@ ROOT = HERE.parents[1]
 EXAMPLE = ROOT / "examples/ascend/example_bf16_gemm_4096x4096x128.py"
 PARSER = ROOT / ".agents/skills/ascend950-device-profiling/scripts/parse_instr_timeline.py"
 # Match the example's useful BF16 GEMM FLOPs and full-device denominator.
-IDEAL_US = 2 * 4096 * 4096 * 128 / (28 * 8192 * 1650)
+FLOPS = 2 * 4096 * 4096 * 128
+GM_BYTES = 2 * 4096 * 128 * 2 + 4096 * 4  # BF16 A and B, FP32 row maxima
+PEAK_GBPS = 1600
+IDEAL_US = FLOPS / (28 * 8192 * 1650)
 TARGET_US = IDEAL_US / 0.80
+
+
+def throughput(duration_us):
+    """Nominal, useful throughput. GM traffic excludes the on-chip score tiles."""
+    if not 0 < duration_us < float("inf"):
+        raise ValueError(f"Invalid task duration {duration_us}")
+    tflops = FLOPS / (duration_us * 1e6)
+    gbps = GM_BYTES / (duration_us * 1e3)
+    return (
+        f"MFU {100 * IDEAL_US / duration_us:.2f}%  {tflops:.2f} TFLOPS  "
+        f"BWU {100 * gbps / PEAK_GBPS:.2f}%  {gbps:.2f} GB/s"
+    )
 
 
 def read_csv(directory, name):
@@ -45,7 +61,7 @@ def summarize(directory):
     full = [r for r in cubes if int(r["block_id"]) != 27]  # final strip has only 100 rows
     duration = float(op["Task Duration(us)"])
     print(f"{directory}  {op['Op Name']}  current/rated MHz {op['Current Freq']}/{op['Rated Freq']}")
-    print(f"Task {duration:.3f} us, nominal MFU {100 * IDEAL_US / duration:.2f}%, target {TARGET_US:.4f} us")
+    print(f"Task {duration:.3f} us, nominal {throughput(duration)}, target {TARGET_US:.4f} us")
     for field in ("aic_cube", "aic_mte1", "aic_mte2", "aic_fixpipe", "aic"):
         values = [float(r[field + "_time(us)"]) for r in full]
         print(f"  {field:12} full strips min/median/max us {min(values):.3f}/{median(values):.3f}/{max(values):.3f}"
@@ -55,6 +71,9 @@ def summarize(directory):
         print(f"  max {key} block {r['block_id']}  AIC {r['aic_time(us)']}  FIXP {r['aic_fixpipe_time(us)']}")
     v = max(vectors, key=lambda row: float(row["aiv_time(us)"]))
     print(f"  max AIV {v['aiv_time(us)']} us on block {v['block_id']} {v['sub_block_id']}")
+    for field in ("aiv_vec", "aiv_mte3"):
+        values = [float(r[field + "_time(us)"]) for r in vectors if int(r["block_id"]) != 27]
+        print(f"  {field:12} full strips min/median/max us {min(values):.3f}/{median(values):.3f}/{max(values):.3f}")
     return duration
 
 
@@ -65,7 +84,9 @@ EXPERIMENTS = {
     "E9": ("INTERLEAVE",),
     "E10": ("UNIFORM", "RESIDENT"),
     "E11": ("UNIFORM", "RESIDENT", "INTERLEAVE"),
+    "E12": ("RESIDENT", "FULL_K"),
 }
+DEFAULT_COMPARISON = ("control", "E7", "E8", "E9", "E10", "E11")
 
 
 def check_worker(source):
@@ -128,7 +149,7 @@ def profile(out, env, name, metric, worker):
     return dest, log
 
 
-def capture(out, repeats, instr, compare=False):
+def capture(out, repeats, instr, compare=None):
     print(f"Capture directory: {out}", flush=True)
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
@@ -146,12 +167,14 @@ def capture(out, repeats, instr, compare=False):
         raise
 
 
-def compare_variants(out, env, repeats):
+def compare_variants(out, env, repeats, variants, instr):
     """Keep failed builds out of timing and preserve partial results for other variants."""
+    baseline = variants[0]
     ready = {}
     times = {}
     with (out / "summary.txt").open("w", buffering=1) as summary:
-        for name, flags in EXPERIMENTS.items():
+        for name in variants:
+            flags = EXPERIMENTS[name]
             folder = out / name
             folder.mkdir()
             settings = {**env, **{f"ROWMAX_{key}": "1" for key in flags}}
@@ -184,20 +207,22 @@ def compare_variants(out, env, repeats):
         print(f"Target {TARGET_US:.4f} us at 80% MFU", file=summary)
         for name in ready:
             duration = median(times[name])
-            speedup = median(times["control"]) / duration if "control" in ready else None
-            ratio = f"  control/variant {speedup:.3f}x" if speedup is not None else ""
-            print(f"{name} median {duration:.3f} us  MFU {100 * IDEAL_US / duration:.2f}%{ratio}  {times[name]}", file=summary)
+            speedup = median(times[baseline]) / duration if baseline in ready else None
+            ratio = f"  {baseline}/variant {speedup:.3f}x" if speedup is not None else ""
+            print(f"{name} median {duration:.3f} us  {throughput(duration)}{ratio}  {times[name]}", file=summary)
     print((out / "summary.txt").read_text())
-    if len(ready) != len(EXPERIMENTS):
+    if instr and baseline in ready:
+        capture_trace(out / baseline, ready[baseline])
+    if len(ready) != len(variants):
         raise RuntimeError("Incomplete comparison. See summary.txt and the logs for failed variants.")
 
 
-def run_capture(out, repeats, instr, compare=False):
+def run_capture(out, repeats, instr, compare=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith("ROWMAX_")}
     env.pop("DEEPGEMM_NUM_CORES", None)
     env.update(ROWMAX_STRIP="1", ROWMAX_BLOCK_M="148", DEEPGEMM_VERIFY="1")
     if compare:
-        return compare_variants(out, env, repeats)
+        return compare_variants(out, env, repeats, compare, instr)
     check_log = out / "correctness.log"
     logging.info("Checking correctness. Output in %s", check_log)
     with check_log.open("w") as stream:
@@ -210,23 +235,28 @@ def run_capture(out, repeats, instr, compare=False):
             for i in range(repeats):
                 dest, _ = profile(out, env, f"clean-{i}", "Default", [str(EXAMPLE), "--worker"])
                 times.append(summarize(dest))
-            print(f"Median {median(times):.3f} us, nominal MFU {100 * IDEAL_US / median(times):.2f}%")
+            print(f"Median {median(times):.3f} us, nominal {throughput(median(times))}")
     print((out / "summary.txt").read_text())
     if instr:
-        source = out / "tl_kernel.asc"
-        worker = [str(Path(__file__).resolve()), "--debug-worker", str(source)]
-        dest, log = profile(out, env, "diagnostic", "InstrTimeline", worker)
-        if not PARSER.is_file():
-            logging.warning("Missing %s. Keep diagnostic/, diagnostic.log and tl_kernel.asc for offline parsing.", PARSER)
-            return
-        parse_log = out / "parser.log"
-        logging.info("Parsing instruction trace. Output in %s", parse_log)
-        command = [
-            sys.executable, str(PARSER), "--trace", str(dest), "--asc", str(source), "--log", str(log),
-            "--output-md", str(out / "waits.md"), "--output-json", str(out / "waits.json"),
-        ]
-        with parse_log.open("w") as stream:
-            subprocess.run(command, check=True, stdout=stream, stderr=subprocess.STDOUT)
+        capture_trace(out, env)
+
+
+def capture_trace(out, env):
+    """Run the diagnostic build only after clean measurements are complete."""
+    source = out / "tl_kernel.asc"
+    worker = [str(Path(__file__).resolve()), "--debug-worker", str(source)]
+    dest, log = profile(out, env, "diagnostic", "InstrTimeline", worker)
+    if not PARSER.is_file():
+        logging.warning("Missing %s. Keep diagnostic/, diagnostic.log and tl_kernel.asc for offline parsing.", PARSER)
+        return
+    parse_log = out / "parser.log"
+    logging.info("Parsing instruction trace. Output in %s", parse_log)
+    command = [
+        sys.executable, str(PARSER), "--trace", str(dest), "--asc", str(source), "--log", str(log),
+        "--output-md", str(out / "waits.md"), "--output-json", str(out / "waits.json"),
+    ]
+    with parse_log.open("w") as stream:
+        subprocess.run(command, check=True, stdout=stream, stderr=subprocess.STDOUT)
 
 
 if __name__ == "__main__":
@@ -237,10 +267,13 @@ if __name__ == "__main__":
     modes.add_argument("--check-worker", type=Path, help=argparse.SUPPRESS)
     modes.add_argument("--debug-worker", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--repeats", type=int, default=3)
-    options = parser.add_mutually_exclusive_group()
-    options.add_argument("--compare", action="store_true", help="Compare control and E7-E11 with correctness checks")
-    options.add_argument("--instr", action="store_true", help="Also capture a separate diagnostic InstrTimeline with -g")
+    parser.add_argument("--compare", nargs="*", metavar="NAME", help="Variants in order, first is baseline. Choices: " + ", ".join(EXPERIMENTS))
+    parser.add_argument("--instr", action="store_true", help="Collect a separate -g InstrTimeline for the baseline")
     args = parser.parse_args()
+    if args.compare is not None:
+        args.compare = args.compare or DEFAULT_COMPARISON
+        if len(set(args.compare)) != len(args.compare) or set(args.compare) - EXPERIMENTS.keys():
+            parser.error("Use unique comparison names from " + ", ".join(EXPERIMENTS))
     if args.repeats < 1 or ((args.instr or args.compare) and not args.capture):
         parser.error("Use positive --repeats and specify --capture for --instr or --compare")
     if args.check_worker:

@@ -6,7 +6,8 @@ that dominate the baseline epilogue.
 
 Independent FP32 experiments for 148x256 strips with MAD_N=128:
 ROWMAX_UNIFORM=1 moves the tail split to the final store.
-ROWMAX_RESIDENT=1 keeps both K halves of A in L0A across N.
+ROWMAX_RESIDENT=1 keeps A in L0A across N.
+ROWMAX_FULL_K=1 with ROWMAX_RESIDENT=1 uses a single K128 MMAD per MAD_N.
 ROWMAX_INTERLEAVE=1 requests a drain after each MAD_N result.
 
 Optional f16 epilogue (ROWMAX_F16=1) splits the strip's L0C into two M sub-tiles
@@ -27,7 +28,6 @@ COMPILE_FLAGS = [
     "--cce-disable-asc-reserved-ubuf",
 ]
 
-MAD_K = 64
 NEG_BIG = -3.0e38
 
 
@@ -57,6 +57,8 @@ def build_strip(config, *, target=None):
 
     block_m, block_n, MAD_N, num_m_tiles = _strip_geometry()
     block_k = K
+    full_k = os.environ.get("ROWMAX_FULL_K") == "1"
+    MAD_K = K if full_k else 64
     num_mad_n_tiles = block_n // MAD_N
     num_n_tiles = (N + block_n - 1) // block_n
     num_k_mad = (block_k + MAD_K - 1) // MAD_K
@@ -81,6 +83,9 @@ def build_strip(config, *, target=None):
     pipe_stages = _int_env("ROWMAX_PIPE_N", 1)
     epi_dtype = "float16" if use_f16 else "float32"
 
+    # Each K128 B slot occupies 32 KiB, so two slots use the full 64 KiB L0B.
+    if full_k and (not resident or config.num_l0_stages != 2):
+        raise ValueError("ROWMAX_FULL_K=1 requires ROWMAX_RESIDENT=1 and two L0B stages")
     if uniform or resident or interleave:
         if (block_m, block_n, MAD_N) != (148, 256, 128) or use_f16 or pipe_stages != 1 or l0c_stages != 1 or ufc != 3:
             raise ValueError("Row-max experiments require FP32 148x256, MAD_N=128, PIPE_N=L0C_STAGES=1, UFC=3")
@@ -98,7 +103,7 @@ def build_strip(config, *, target=None):
         num_mad_m_tiles = 1
     epi_rows = block_m // 2
     has_tail = tail_m != block_m and not uniform
-    # A resident strip occupies 2 x 160 x 64 BF16 after NZ padding (40 KiB).
+    # A resident strip occupies 160 x 128 BF16 after NZ padding (40 KiB).
     l0a_shape = (num_k_mad, full_tile_m, MAD_K) if resident else (full_tile_m, MAD_K)
     l0a_versions = 1 if resident else config.num_l0_stages
 
