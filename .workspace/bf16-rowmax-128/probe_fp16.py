@@ -1,6 +1,7 @@
 """FP16 row-max exploration on an Ascend 950PR with 28 Cube cores.
 
-Run from the repo root with python .workspace/bf16-rowmax-128/probe_fp16.py
+Run from the repo root with python .workspace/bf16-rowmax-128/probe_fp16.py --r11
+Omit --r11 for the original Round 10 geometry sweep.
 The committed FP16 example supplies the kernel, independent checks and L2-flushed
 worker. The older probe supplies msprof invocation and CSV handling only.
 """
@@ -27,6 +28,13 @@ HERE = SCRIPT.parent
 DEFAULT_OUT = HERE / "runs" / "mfu80-r10"
 # (MMAD N, MMAD K, L0B buffers). Compare E28 and E29 to E27 to isolate geometry.
 CASES = {"control": (128, 64, 4), "E27": (128, 64, 2), "E28": (128, 128, 2), "E29": (256, 64, 2)}
+R11 = {
+    "control": "unchanged dedicated FP16 kernel",
+    "E30": "specialize 160/144-row loops, one wait per result, AIV1 first",
+    "E31": "issue first N128 FIXP before second N128 MMAD on both strip sizes",
+    "E32": "two N128 transfers per reduction, AIV1 first on 160-row strips",
+    "E33": "three rotating FP16 UB buffers",
+}
 GM_BYTES = 2 * (4096 * 128 * 2 + 4096)
 
 
@@ -39,7 +47,7 @@ def throughput(us):
     )
 
 
-def worker(name, mode, directory):
+def worker(name, mode, directory, *, r11=False):
     sys.path.insert(0, str(HERE.parents[1]))
     import torch
     from examples.ascend import example_bf16_gemm_rowmax_4096x4096x128 as example
@@ -47,14 +55,25 @@ def worker(name, mode, directory):
     device = torch.device("npu", torch.npu.current_device())
     if torch.npu.get_device_properties(device.index).cube_core_num != 28:
         raise RuntimeError("Requires the 28-Cube Ascend 950PR")
-    n, k, slots = CASES[name]
-    kernel = example.build_rowmax(mad_n=n, mad_k=k, l0b_slots=slots, debug=mode == "trace")
+    if name in CASES:
+        n, k, slots = CASES[name]
+        kernel = example.build_rowmax(mad_n=n, mad_k=k, l0b_slots=slots, debug=mode == "trace")
+    else:
+        import rowmax_r11
+
+        kernel = rowmax_r11.build(name, debug=mode == "trace")
+    if mode in ("check", "trace"):
+        source = "kernel.asc" if mode == "check" else "tl_kernel.asc"
+        (directory / source).write_text(kernel.get_kernel_source())
+    if name not in CASES:
+        rowmax_r11.check_order(name, kernel.get_kernel_source())
     if mode == "check":
-        (directory / "kernel.asc").write_text(kernel.get_kernel_source())
         example.verify_fp16_rowmax(kernel, device)
+        if r11:
+            from rowmax_r11 import check_slot_winners
+
+            check_slot_winners(kernel, device)
         return
-    if mode == "trace":
-        (directory / "tl_kernel.asc").write_text(kernel.get_kernel_source())
     # probe.profile skips three matching launches and captures exactly one.
     example._run_worker(kernel, device, argparse.Namespace(warmup=3, repeat=1, no_flush_l2=False))
 
@@ -72,6 +91,8 @@ def record(directory, name, writer, log):
     if set(cores) != expected or len(rows) != len(expected):
         raise ValueError("Incomplete or duplicate core records, expected 28 Cube and 56 Vector cores")
     log(f"{name} {directory.name}  {throughput(us)}  current/rated MHz {op['Current Freq']}/{op['Rated Freq']}")
+    last = max((float(row["aiv_time(us)"]), block, unit) for (block, unit), row in cores.items() if unit != "cube0")
+    log(f"  longest AIV {last[0]:.4f} us on block {last[1]} {last[2]}")
     for height, blocks in ((160, range(4)), (144, range(4, 28))):
         stats = []
         for field in probe.CORE_FIELDS:
@@ -98,7 +119,7 @@ def trace(folder, name, env, log):
         data = json.load(f)
     events = data.get("traceEvents", []) if isinstance(data, dict) else data
     counts = Counter((str(e.get("pid")), e.get("name")) for e in events if e.get("ph") == "X")
-    n, k, _ = CASES[name]
+    n, k, _ = CASES.get(name, CASES["control"])
     transfers = 2 * (4096 // n)
     expected = (transfers * (128 // k), transfers)
     seen = {pid for pid, _ in counts if pid.endswith(".cubecore")}
@@ -120,7 +141,7 @@ def trace(folder, name, env, log):
         log("  Parser unavailable. Keep trace.json.gz and tl_kernel.asc for offline analysis.")
 
 
-def compare(out, repeats, diagnostics, summary, stream):
+def compare(out, repeats, diagnostics, summary, stream, *, r11=False):
     def log(line):
         print(line, flush=True)
         print(line, file=summary, flush=True)
@@ -134,21 +155,29 @@ def compare(out, repeats, diagnostics, summary, stream):
     writer = csv.writer(stream)
     writer.writerow(["variant", "round", "task_us", "block", "strip", "sub_block", *(f + "_us" for f in probe.CORE_FIELDS)])
     log(f"FP16 row-max, 28 Cube cores at nominal 1650 MHz, 1600 GB/s, {GM_BYTES} GM bytes, 80% target {probe.TARGET_US:.4f} us")
-    log("Hypothesis: fewer B loads and MMADs (E28), or fewer MMADs and FIXP transfers (E29). E27 isolates L0B depth.")
+    cases = R11 if r11 else CASES
+    if r11:
+        log("Round 11 tests FIXP issue order, UB reuse and vector reduction. All use N128 K64 L0B x4.")
+    else:
+        log("Hypothesis: fewer B loads and MMADs (E28), or fewer MMADs and FIXP transfers (E29). E27 isolates L0B depth.")
     log("Warmup 3, 256 MiB flush, one matched task per sample. AA and debug runs excluded from ranking.")
     times = {}
-    for name, (n, k, slots) in CASES.items():
+    for name in cases:
         folder = out / name
         folder.mkdir()
-        log(f"{name} N{n} K{k} L0B x{slots}")
+        n, k, slots = CASES.get(name, CASES["control"])
+        log(f"{name} {R11[name]}" if r11 else f"{name} N{n} K{k} L0B x{slots}")
+        command = [sys.executable, str(SCRIPT), "--check", name, "--out", str(folder)]
+        if r11:
+            command.append("--r11")
         try:
             with (folder / "correctness.log").open("w") as f:
-                subprocess.run([sys.executable, str(SCRIPT), "--check", name, "--out", str(folder)],
-                               env=env, check=True, stdout=f, stderr=subprocess.STDOUT)
+                subprocess.run(command, env=env, check=True, stdout=f, stderr=subprocess.STDOUT)
         except (subprocess.CalledProcessError, OSError) as exc:
             failure(name, "correctness", exc)
             continue
-        log(f"{name} passed integer, Gaussian and exact negative FP16 rounding checks")
+        extra = " and four alternating slot-winner checks" if r11 else ""
+        log(f"{name} passed integer, Gaussian and exact negative FP16 rounding checks{extra}")
         times[name] = []
 
     def measure(name, label):
@@ -186,7 +215,9 @@ def compare(out, repeats, diagnostics, summary, stream):
             saved = [a - b for a, b in zip(times[ref], values)]
             log(f"  vs {ref}  {sum(x > 0 for x in saved)}/{repeats} wins, median paired saving {median(saved):+.4f} us")
     if diagnostics and times:
-        fastest = min(times, key=lambda name: median(times[name]))
+        # Capture the best challenger even if the control wins again.
+        candidates = [name for name in times if not r11 or name != "control"]
+        fastest = min(candidates or times, key=lambda name: median(times[name]))
         for name in dict.fromkeys(["control", fastest]):
             if name in times:
                 try:
@@ -195,23 +226,25 @@ def compare(out, repeats, diagnostics, summary, stream):
                     failure(name, "diagnostic", exc)
                     probe.include_error(summary, out / name / "parser.log")
                     log("Clean timings retained. Use per_core.csv for attribution.")
-    if len(times) != len(CASES):
+    if len(times) != len(cases):
         raise RuntimeError(f"Incomplete comparison. See {out / 'summary.txt'}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="Empty output directory")
+    parser.add_argument("--r11", action="store_true", help="Compare FP16 handoff schedules E30-E33 against the control")
+    parser.add_argument("--out", type=Path, help="Empty output directory")
     parser.add_argument("--repeats", type=int, default=4)
     parser.add_argument("--no-trace", action="store_true", help="Only collect clean timings and per-core counters")
     modes = parser.add_mutually_exclusive_group()
     for mode in ("check", "time", "trace"):
-        modes.add_argument("--" + mode, choices=CASES, help=argparse.SUPPRESS)
+        modes.add_argument("--" + mode, choices=(*CASES, *list(R11)[1:]), help=argparse.SUPPRESS)
     args = parser.parse_args()
-    out = args.out.resolve()
+    default = HERE / "runs" / "mfu80-r11" if args.r11 else DEFAULT_OUT
+    out = (args.out or default).resolve()
     for mode in ("check", "time", "trace"):
         if name := getattr(args, mode):
-            return worker(name, mode, out)
+            return worker(name, mode, out, r11=args.r11)
     if args.repeats < 1:
         parser.error("--repeats must be positive")
     if shutil.which("msprof") is None:
@@ -222,7 +255,7 @@ def main():
     logging.basicConfig(level=logging.INFO)
     print(f"Saving results in {out}", flush=True)
     with (out / "summary.txt").open("x", buffering=1) as summary, (out / "per_core.csv").open("x", newline="") as stream:
-        compare(out, args.repeats, not args.no_trace, summary, stream)
+        compare(out, args.repeats, not args.no_trace, summary, stream, r11=args.r11)
 
 
 if __name__ == "__main__":
