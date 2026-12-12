@@ -439,9 +439,9 @@ def _peak_bw_gbps() -> float:
     return float(os.environ.get("DEEPGEMM_PEAK_BW_GBPS", str(DEFAULT_PEAK_BW_GBPS)))
 
 
-def _bf16_gemm_bytes(m: int = M, n: int = N, k: int = K) -> float:
-    """Minimum algorithmic GM traffic in bytes for BF16 A[M,K], B[N,K] -> FP32 row-max D[M,1]."""
-    return float((m * k + n * k) * 2 + m * 1 * 4)
+def _bf16_gemm_bytes(m: int = M, n: int = N, k: int = K, *, output_dtype: torch.dtype = torch.float32) -> float:
+    """Minimum GM bytes for two BF16 inputs and one output value per row."""
+    return float((m * k + n * k) * 2 + m * output_dtype.itemsize)
 
 
 def _compute_mfu(flops: float, latency_us: float, peak_tflops: float) -> float:
@@ -529,16 +529,18 @@ def _parse_msprof_op_output(output_dir: Path, stdout_text: str = "") -> dict[str
     }
 
 
-def verify_correctness(kernel, device: torch.device, *, rtol: float = 1e-2, atol: float = 1e-2) -> None:
+def verify_correctness(
+    kernel, device: torch.device, *, output_dtype: torch.dtype = torch.float32, rtol: float = 1e-2, atol: float = 1e-2
+) -> None:
     """Check standalone row-max kernel against FP32 reference using deterministic CPU inputs."""
     gen = torch.Generator().manual_seed(0)
     # 1. Exact small-integer test (`-inf` init required by atomic_max).
     a_int_cpu = torch.randint(-2, 3, (M, K), generator=gen, dtype=torch.int32).to(torch.bfloat16)
     b_int_cpu = torch.randint(-2, 3, (N, K), generator=gen, dtype=torch.int32).to(torch.bfloat16)
-    d = torch.full((M, 1), float("-inf"), device=device, dtype=torch.float32)
+    d = torch.full((M, 1), float("-inf"), device=device, dtype=output_dtype)
     kernel(a_int_cpu.to(device), b_int_cpu.to(device), d)
     torch.npu.synchronize(device)
-    torch.testing.assert_close(d.cpu(), ref_program(a_int_cpu, b_int_cpu), rtol=0, atol=0)
+    torch.testing.assert_close(d.cpu().float(), ref_program(a_int_cpu, b_int_cpu), rtol=0, atol=0)
 
     # 2. General Gaussian BF16 test.
     a_fp_cpu = torch.randn((M, K), generator=gen, dtype=torch.float32).to(torch.bfloat16)
@@ -546,13 +548,14 @@ def verify_correctness(kernel, device: torch.device, *, rtol: float = 1e-2, atol
     d.fill_(float("-inf"))
     kernel(a_fp_cpu.to(device), b_fp_cpu.to(device), d)
     torch.npu.synchronize(device)
-    torch.testing.assert_close(d.cpu(), ref_program(a_fp_cpu, b_fp_cpu), rtol=rtol, atol=atol)
+    torch.testing.assert_close(d.cpu().float(), ref_program(a_fp_cpu, b_fp_cpu), rtol=rtol, atol=atol)
 
 
-def run_worker(*, variant: str = "standalone", warmup: int = 3, repeat: int = 1, flush_l2: bool = True) -> None:
-    """Worker invoked inside `msprof op` for `standalone` row-max or DeepGEMM `api` GEMM."""
+def run_worker(
+    *, variant: str = "standalone", warmup: int = 3, repeat: int = 1, flush_l2: bool = True, kernel=None, output_dtype: torch.dtype = torch.float32
+) -> None:
+    """Profile a supplied row-max kernel, the default implementation, or DeepGEMM."""
     device = torch.device("npu", torch.npu.current_device())
-    num_cores = int(os.environ.get("DEEPGEMM_NUM_CORES", str(torch.npu.get_device_properties(device.index).cube_core_num)))
 
     gen = torch.Generator().manual_seed(0)
     a_cpu = torch.randint(-2, 3, (M, K), generator=gen, dtype=torch.int32).to(torch.bfloat16)
@@ -561,9 +564,10 @@ def run_worker(*, variant: str = "standalone", warmup: int = 3, repeat: int = 1,
     b = b_cpu.to(device)
 
     if variant == "standalone":
-        cfg = resolve_heuristic_config(num_cores)
-        kernel = build_bf16_gemm_4096x4096x128(cfg)
-        neg_inf = torch.full((M, 1), float("-inf"), dtype=torch.float32, device=device)
+        if kernel is None:
+            num_cores = int(os.environ.get("DEEPGEMM_NUM_CORES", str(torch.npu.get_device_properties(device.index).cube_core_num)))
+            kernel = build_bf16_gemm_4096x4096x128(resolve_heuristic_config(num_cores))
+        neg_inf = torch.full((M, 1), float("-inf"), dtype=output_dtype, device=device)
         d = neg_inf.clone()
 
         def reset_and_launch():
@@ -571,7 +575,7 @@ def run_worker(*, variant: str = "standalone", warmup: int = 3, repeat: int = 1,
             kernel(a, b, d)
 
         expected_fn = lambda: ref_program(a_cpu, b_cpu)
-        actual_fn = lambda: d.cpu()
+        actual_fn = lambda: d.cpu().float()
         launch = reset_and_launch
     elif variant == "api":
         from examples.ascend.deepgemm import api
@@ -604,20 +608,31 @@ def run_worker(*, variant: str = "standalone", warmup: int = 3, repeat: int = 1,
     torch.npu.synchronize(device)
 
 
-def run_msprof_op_benchmark(*, compare_api: bool = False, warmup: int = 3, launch_count: int = 1, flush_l2: bool = True) -> None:
+def run_msprof_op_benchmark(
+    *,
+    compare_api: bool = False,
+    warmup: int = 3,
+    launch_count: int = 1,
+    flush_l2: bool = True,
+    worker_script: str = __file__,
+    strategy: str | None = None,
+    output_dtype: torch.dtype = torch.float32,
+) -> None:
+    """Run the same device timing protocol for this example or a dedicated row-max script."""
     if shutil.which("msprof") is None:
         raise RuntimeError("`msprof` CLI not found in PATH")
 
     device = torch.device("npu", torch.npu.current_device())
     num_cores = int(os.environ.get("DEEPGEMM_NUM_CORES", str(torch.npu.get_device_properties(device.index).cube_core_num)))
-    cfg = resolve_heuristic_config(num_cores)
     clock_mhz = _aic_clock_mhz()
     peak_bf16 = _peak_bf16_tflops(num_cores, clock_mhz)
     peak_bw = _peak_bw_gbps()
     flops = 2.0 * M * N * K
 
-    variants = [("standalone", _bf16_gemm_bytes(M, N, K)), ("api", float((M * K + N * K + M * N) * 2))] if compare_api else [("standalone", _bf16_gemm_bytes(M, N, K))]
-    print(format_strategy(cfg))
+    variants = [("standalone", _bf16_gemm_bytes(M, N, K, output_dtype=output_dtype))]
+    if compare_api:
+        variants.append(("api", float((M * K + N * K + M * N) * 2)))
+    print(strategy if strategy is not None else format_strategy(resolve_heuristic_config(num_cores)))
     print(
         f"\n{'Variant':<16} {'Dur (us)':>10} {'TFLOPS':>8} {'MFU%':>7} {'BW(GB/s)':>9} {'BWU%':>7} | "
         f"{'MAC%':>6} {'Scal%':>6} {'MTE2%':>6} {'FIXP%':>6}"
@@ -640,12 +655,13 @@ def run_msprof_op_benchmark(*, compare_api: bool = False, warmup: int = 3, launc
             "--replay-mode=kernel",
             f"--output={out_dir}",
             sys.executable,
-            str(Path(__file__).resolve()),
+            str(Path(worker_script).resolve()),
             "--worker",
-            f"--variant={variant}",
             f"--warmup={warmup}",
             f"--repeat={launch_count}",
         ]
+        if variant == "api":
+            cmd.append("--variant=api")
         if not flush_l2:
             cmd.append("--no-flush-l2")
         proc = subprocess.run(cmd, capture_output=True, text=True)

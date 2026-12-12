@@ -12,7 +12,23 @@ Run on an NPU host with
 
 from __future__ import annotations
 
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import torch
+
+if __package__:
+    from . import example_bf16_gemm_4096x4096x128 as bench
+else:
+    import example_bf16_gemm_4096x4096x128 as bench
+
 M, N, K = 4096, 4096, 128
+GM_BYTES = 2 * (M * K + N * K + M)  # BF16 inputs and one FP16 output per row
 BLOCKS = 28
 LARGE_BLOCKS = 4
 LARGE_M, SMALL_M = 160, 144
@@ -154,9 +170,25 @@ def build_rowmax(*, target=None):
     )
 
 
+def _integer_inputs(gen):
+    a = torch.randint(-2, 3, (M, K), generator=gen, dtype=torch.int32)
+    b = torch.randint(-2, 3, (N, K), generator=gen, dtype=torch.int32)
+    return a.bfloat16(), b.bfloat16()
+
+
 def verify_fp16_rowmax(kernel, device):
-    """Check FP16 rounding and row ownership exactly across all 32 column tiles."""
-    import torch
+    """Check integer and Gaussian inputs, then FP16 rounding and row ownership."""
+    gen = torch.Generator().manual_seed(0)
+    d = torch.full((M, 1), float("-inf"), dtype=torch.float16, device=device)
+    a, b = _integer_inputs(gen)
+    kernel(a.to(device), b.to(device), d)
+    torch.testing.assert_close(d.cpu().float(), bench.ref_program(a, b), rtol=0, atol=0)
+
+    a = torch.randn((M, K), generator=gen, dtype=torch.float32).bfloat16()
+    b = torch.randn((N, K), generator=gen, dtype=torch.float32).bfloat16()
+    d.fill_(float("-inf"))
+    kernel(a.to(device), b.to(device), d)
+    torch.testing.assert_close(d.cpu().float(), bench.ref_program(a, b), rtol=1e-2, atol=1e-2)
 
     # Within each group of 1024 rows, FP16 spacing equals scale. The winning
     # score is -(1024 + row % 1024 + 0.25) * scale, a quarter step below
@@ -174,23 +206,87 @@ def verify_fp16_rowmax(kernel, device):
     b[:, 65] = -0.25
 
     # Positive infinity catches missing writes and accidental atomic maxima.
-    d = torch.full((M, 1), float("inf"), dtype=torch.float16, device=device)
+    d.fill_(float("inf"))
     kernel(a.to(device), b.to(device), d)
     expected = -((1024 + rows % 1024) * scale).half()
     torch.testing.assert_close(d.cpu().flatten(), expected, rtol=0, atol=0)
 
 
+def _run_worker(kernel, device, args):
+    """Keep input preparation and correctness checks outside profiled launches."""
+    a_cpu, b_cpu = _integer_inputs(torch.Generator().manual_seed(0))
+    a, b = a_cpu.to(device), b_cpu.to(device)
+    initial = torch.full((M, 1), float("-inf"), dtype=torch.float16, device=device)
+    d = initial.clone()
+
+    def launch():
+        d.copy_(initial)
+        kernel(a, b, d)
+
+    cache = None
+    if not args.no_flush_l2:
+        cache = torch.empty((16384, 4096), dtype=torch.int32, device=device)  # 256 MiB
+        cache.sum(dim=1, dtype=cache.dtype)
+        torch.npu.synchronize(device)
+
+    for i in range(args.warmup):
+        launch()
+        if i == 0 and os.environ.get("DEEPGEMM_VERIFY", "1") != "0":
+            torch.testing.assert_close(d.cpu().float(), bench.ref_program(a_cpu, b_cpu), rtol=0, atol=0)
+    torch.npu.synchronize(device)
+
+    for _ in range(args.repeat):
+        if cache is not None:
+            cache.sum(dim=1, dtype=cache.dtype)
+        launch()
+    torch.npu.synchronize(device)
+
+
+def _profile(args):
+    """Profile this script's FP16 worker using the original msprof timing protocol."""
+    if shutil.which("msprof") is None:
+        raise RuntimeError("`msprof` CLI not found in PATH")
+
+    with tempfile.TemporaryDirectory(prefix="msprof_fp16_rowmax_") as out_dir:
+        cmd = [
+            "msprof",
+            "op",
+            "--aic-metrics=Default",
+            "--kernel-name=kernel",
+            f"--launch-count={args.repeat}",
+            f"--launch-skip-before-match={args.warmup}",
+            "--replay-mode=kernel",
+            f"--output={out_dir}",
+            sys.executable,
+            str(Path(__file__).resolve()),
+            "--worker",
+            f"--warmup={args.warmup}",
+            f"--repeat={args.repeat}",
+        ]
+        if args.no_flush_l2:
+            cmd.append("--no-flush-l2")
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode:
+            raise RuntimeError(f"msprof op failed for FP16 row-max\n{proc.stdout}\n{proc.stderr}")
+        metrics = bench._parse_msprof_op_output(Path(out_dir), proc.stdout)
+
+    us = float(metrics["duration_us"])
+    flops = 2 * M * N * K
+    mfu = bench._compute_mfu(flops, us, bench._peak_bf16_tflops(BLOCKS))
+    gbps, bwu = bench._compute_bwu(GM_BYTES, us, bench._peak_bw_gbps())
+    print(
+        f"E24A FP16 row-max | {us:.3f} us | {flops / (us * 1e6):.2f} TFLOPS | "
+        f"MFU {mfu:.2%} | {gbps:.2f} GB/s | BWU {bwu:.2%}"
+    )
+
+    def ratio(pipe):
+        value = metrics[f"aic_{pipe}_ratio"]
+        return "N/A" if value is None else f"{value:.1%}"
+
+    print(f"MAC {ratio('mac')} | Scal {ratio('scalar')} | MTE2 {ratio('mte2')} | FIXP {ratio('fixpipe')}")
+
+
 def main():
-    """Reuse the original example's accuracy checks and msprof timing protocol."""
-    import argparse
-
-    import torch
-
-    if __package__:
-        from . import example_bf16_gemm_4096x4096x128 as bench
-    else:
-        import example_bf16_gemm_4096x4096x128 as bench
-
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--msprof-op", action="store_true", help="report latency, MFU and BWU after verification")
     parser.add_argument("--warmup", type=int, default=3)
@@ -198,6 +294,8 @@ def main():
     parser.add_argument("--no-flush-l2", action="store_true")
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.warmup < 0 or args.repeat < 1:
+        parser.error("--warmup must be nonnegative and --repeat must be positive")
 
     device = torch.device("npu", torch.npu.current_device())
     cores = torch.npu.get_device_properties(device.index).cube_core_num
@@ -206,21 +304,13 @@ def main():
 
     kernel = build_rowmax()
     if args.worker:
-        bench.run_worker(kernel=kernel, output_dtype=torch.float16, warmup=args.warmup, repeat=args.repeat, flush_l2=not args.no_flush_l2)
+        _run_worker(kernel, device, args)
         return
 
-    bench.verify_correctness(kernel, device, output_dtype=torch.float16)
     verify_fp16_rowmax(kernel, device)
     print("BF16 GEMM and FP16 row-max checks passed", flush=True)
     if args.msprof_op:
-        bench.run_msprof_op_benchmark(
-            worker_script=__file__,
-            strategy="E24A | FP32 accumulation | FIXP to FP16 | FP16 row max and output",
-            output_dtype=torch.float16,
-            warmup=args.warmup,
-            launch_count=args.repeat,
-            flush_l2=not args.no_flush_l2,
-        )
+        _profile(args)
 
 
 if __name__ == "__main__":

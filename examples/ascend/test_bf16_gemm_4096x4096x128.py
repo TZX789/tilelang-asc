@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import io
+import os
 import sys
 import tempfile
 import unittest
+from argparse import Namespace
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 import torch
 
@@ -13,6 +18,7 @@ THIS_DIR = Path(__file__).resolve().parent
 if str(THIS_DIR) not in sys.path:
     sys.path.insert(0, str(THIS_DIR))
 
+import example_bf16_gemm_rowmax_4096x4096x128 as rowmax
 from example_bf16_gemm_4096x4096x128 import (
     DEFAULT_AIC_CLOCK_MHZ,
     DEFAULT_NUM_CORES,
@@ -87,6 +93,7 @@ def test_mfu_bwu_and_msprof_parser():
     total_bytes = _bf16_gemm_bytes(M, N, K)
     assert flops == 4_294_967_296.0
     assert total_bytes == float((M * K + N * K) * 2 + M * 4)
+    assert rowmax.GM_BYTES == 2_105_344
     peak_tflops = _peak_bf16_tflops(DEFAULT_NUM_CORES, DEFAULT_AIC_CLOCK_MHZ)
     assert abs(peak_tflops - 378.4704) < 1e-3
 
@@ -111,6 +118,43 @@ def test_mfu_bwu_and_msprof_parser():
         assert abs(float(parsed["aic_mac_ratio"]) - 0.78) < 1e-6
 
 
+def test_fp16_profile_worker():
+    """Exercise FP16 allocation, launch counts and the msprof command on CPU."""
+    args = Namespace(warmup=1, repeat=2, no_flush_l2=True)
+    launches = []
+
+    def kernel(a, b, d):
+        assert d.dtype == torch.float16 and d.shape == (M, 1)
+        assert torch.isneginf(d).all()
+        if not launches:
+            d.copy_(ref_program(a, b))
+        else:
+            d.zero_()
+        launches.append(1)
+
+    with patch.object(torch, "npu", create=True):
+        rowmax._run_worker(kernel, torch.device("cpu"), args)
+    assert len(launches) == args.warmup + args.repeat
+
+    with patch.object(rowmax.shutil, "which", return_value="msprof"), patch.object(rowmax.subprocess, "run") as run:
+        run.return_value.returncode = 0
+        run.return_value.stdout = "Task Duration(us) 14.50"
+        report = io.StringIO()
+        with patch.dict(os.environ, DEEPGEMM_AIC_CLOCK_MHZ="1650", DEEPGEMM_PEAK_BW_GBPS="1600"), redirect_stdout(report):
+            rowmax._profile(args)
+        assert "MFU 78.26%" in report.getvalue()
+        assert "BWU 9.07%" in report.getvalue()
+        cmd = run.call_args.args[0]
+        assert "--launch-count=2" in cmd and "--launch-skip-before-match=1" in cmd
+        assert cmd[cmd.index(sys.executable) + 1 :] == [
+            str(Path(rowmax.__file__).resolve()),
+            "--worker",
+            "--warmup=1",
+            "--repeat=2",
+            "--no-flush-l2",
+        ]
+
+
 @requires_ascend
 def test_bf16_gemm_4096x4096x128_correctness():
     """Verify standalone row-max kernel accuracy on Ascend NPU with -inf init."""
@@ -119,6 +163,15 @@ def test_bf16_gemm_4096x4096x128_correctness():
     cfg = resolve_heuristic_config(num_cores)
     kernel = build_bf16_gemm_4096x4096x128(cfg)
     verify_correctness(kernel, device)
+
+
+@requires_ascend
+def test_dedicated_rowmax():
+    """Exercise every staggered B tile and both strip sizes with negative maxima."""
+    device = torch.device("npu", torch.npu.current_device())
+    if torch.npu.get_device_properties(device.index).cube_core_num != rowmax.BLOCKS:
+        raise unittest.SkipTest("Requires a 28-Cube Ascend device")
+    rowmax.verify_fp16_rowmax(rowmax.build_rowmax(), device)
 
 
 @requires_ascend
@@ -158,9 +211,16 @@ if __name__ == "__main__":
         def test_mfu_bwu(self):
             test_mfu_bwu_and_msprof_parser()
 
+        def test_fp16_profile(self):
+            test_fp16_profile_worker()
+
         @requires_ascend
         def test_correctness(self):
             test_bf16_gemm_4096x4096x128_correctness()
+
+        @requires_ascend
+        def test_dedicated(self):
+            test_dedicated_rowmax()
 
         @requires_ascend
         def test_parity(self):
