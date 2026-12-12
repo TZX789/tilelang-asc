@@ -1,0 +1,285 @@
+"""Row-strip variant of the BF16 NT GEMM + row-max kernel (experimental).
+
+Each core owns a whole M strip and loops over all N tiles, accumulating the
+per-row maximum locally in UB.  This removes the per-MAD_N atomic GM stores
+that dominate the baseline epilogue.
+
+Optional f16 epilogue (ROWMAX_F16=1) splits the strip's L0C into two M sub-tiles
+so each AIV can drain its own zero-origin L0C tile and convert fp32 -> fp16
+during FIXP, halving L0C->UB traffic.
+"""
+
+from __future__ import annotations
+
+import os
+
+M = 4096
+N = 4096
+K = 128
+
+COMPILE_FLAGS = [
+    "--cce-disable-vf-stack-reserved-ubuf",
+    "--cce-disable-asc-reserved-ubuf",
+]
+
+MAD_K = 64
+NEG_BIG = -3.0e38
+
+
+def _int_env(name: str, default: int) -> int:
+    return int(os.environ.get(name, str(default)))
+
+
+def _strip_geometry():
+    block_m = _int_env("ROWMAX_BLOCK_M", 148)
+    block_n = _int_env("ROWMAX_BLOCK_N", 256)
+    mad_n = _int_env("ROWMAX_MAD_N", 128)
+    if block_m % 2 != 0:
+        raise ValueError(f"ROWMAX_BLOCK_M must be a multiple of 2, got {block_m}")
+    if mad_n % 64 != 0 or block_n % mad_n != 0 or mad_n not in (128, 256):
+        raise ValueError(f"invalid MAD_N={mad_n} for BLOCK_N={block_n}")
+    if block_m * block_n * 4 > 256 * 1024:
+        raise ValueError("L0C overflow for strip variant")
+    num_m_tiles = (M + block_m - 1) // block_m
+    if num_m_tiles > 28:
+        raise ValueError(f"row-strip needs <= 28 M strips, got {num_m_tiles}")
+    return block_m, block_n, mad_n, num_m_tiles
+
+
+def build_strip(config, *, target=None):
+    import tilelang
+    import tilelang.ascend.language as T
+
+    block_m, block_n, MAD_N, num_m_tiles = _strip_geometry()
+    block_k = K
+    num_mad_n_tiles = block_n // MAD_N
+    num_n_tiles = (N + block_n - 1) // block_n
+    num_k_mad = (block_k + MAD_K - 1) // MAD_K
+    tail_m = M - (num_m_tiles - 1) * block_m
+    epi_stages = _int_env("ROWMAX_EPI_STAGES", config.num_epilogue_stages)
+    epilogue_versions = (epi_stages, "auto")
+    store_ctrl = _int_env("ROWMAX_L2CD", config.l2_ctrl_store_cd)
+    l2a_ctrl = _int_env("ROWMAX_L2A", config.l2_ctrl_a)
+    l2b_ctrl = _int_env("ROWMAX_L2B", config.l2_ctrl_b)
+    hoist_a = os.environ.get("ROWMAX_HOIST_A", "0") == "1"
+    l1_stages = _int_env("ROWMAX_L1_STAGES", config.num_l1_stages)
+    l1a_stages = 1 if hoist_a else l1_stages
+    use_f16 = os.environ.get("ROWMAX_F16", "0") == "1"
+    ufc = _int_env("ROWMAX_UFC", 3)
+    l0c_stages = _int_env("ROWMAX_L0C_STAGES", 1)
+    pipe_stages = _int_env("ROWMAX_PIPE_N", 1)
+    epi_dtype = "float16" if use_f16 else "float32"
+
+    # f16 path: two M sub-tiles so each AIV drains a zero-origin L0C tile.
+    if use_f16:
+        if block_m % 32 != 0:
+            raise ValueError("ROWMAX_F16 requires ROWMAX_BLOCK_M % 32 == 0")
+        full_tile_m = block_m // 2
+        tail_tile_m = tail_m // 2
+        num_mad_m_tiles = 2
+    else:
+        full_tile_m = block_m
+        tail_tile_m = tail_m
+        num_mad_m_tiles = 1
+    epi_rows = block_m // 2
+    has_tail = tail_m != block_m
+
+    def _clamp(value, lower, upper):
+        return T.max(T.min(value, upper), lower)
+
+    def make_compute(tile_m: int, num_tiles: int):
+        @T.macro
+        def _compute(l1a, l1b, l0a, l0b, l0c, actual_m, actual_n):
+            for m_mad_tile_idx in T.Unroll(num_tiles, explicit=True):
+                m_mad_idx = m_mad_tile_idx * tile_m
+                if m_mad_idx < actual_m:
+                    eff_mad_m = _clamp(actual_m - m_mad_idx, 0, tile_m)
+                    for n_mad_tile_idx in T.Unroll(num_mad_n_tiles, explicit=True):
+                        n_mad_idx = n_mad_tile_idx * MAD_N
+                        if n_mad_idx < actual_n:
+                            eff_mad_n = _clamp(actual_n - n_mad_idx, 0, MAD_N)
+                            for k_mad_tile_idx in T.serial(
+                                num_k_mad,
+                                annotations={"multi_buffer_eligible": [l0a, l0b]},
+                            ):
+                                with T.Stage(0):
+                                    k_mad_idx = k_mad_tile_idx * MAD_K
+                                    eff_mad_k = _clamp(block_k - k_mad_idx, 0, MAD_K)
+                                    T.copy(
+                                        l1a[
+                                            m_mad_idx : m_mad_idx + eff_mad_m,
+                                            k_mad_idx : k_mad_idx + eff_mad_k,
+                                        ],
+                                        l0a[0:eff_mad_m, 0:eff_mad_k],
+                                    )
+                                    T.copy(
+                                        l1b[
+                                            n_mad_idx : n_mad_idx + eff_mad_n,
+                                            k_mad_idx : k_mad_idx + eff_mad_k,
+                                        ],
+                                        l0b[0:eff_mad_n, 0:eff_mad_k],
+                                    )
+                                    T.gemm(
+                                        l0a[0:eff_mad_m, 0:eff_mad_k],
+                                        l0b[0:eff_mad_n, 0:eff_mad_k],
+                                        l0c[m_mad_tile_idx, n_mad_tile_idx, 0:eff_mad_m, 0:eff_mad_n],
+                                        transpose_B=True,
+                                        clear_accum=k_mad_tile_idx == 0,
+                                        unit_flag_ctrl=T.Select(k_mad_tile_idx + 1 >= num_k_mad, 3, 2),
+                                    )
+
+        return _compute
+
+    def make_accumulate_f32(full_rows: int, half_rows: int):
+        @T.macro
+        def _acc(epilogue_ub, max_ub, l0c, mad_n_idx, sid):
+            T.dual_copy(
+                l0c[0, mad_n_idx, 0:full_rows, 0:MAD_N],
+                epilogue_ub[0:half_rows, 0:MAD_N],
+                unit_flag_ctrl=ufc,
+            )
+            with T.SimdVF():
+                mask_full = T.simd.pset(32, "PAT_ALL")
+                mask_one = T.simd.pset(32, "PAT_VL1")
+                for r in T.serial(half_rows):
+                    v0 = T.simd.vld(epilogue_ub[r, 0], "NORM")
+                    v1 = T.simd.vld(epilogue_ub[r, 64], "NORM")
+                    if MAD_N == 128:
+                        row_max = T.simd.vmax(v0, v1, mask_full)
+                    else:
+                        v2 = T.simd.vld(epilogue_ub[r, 128], "NORM")
+                        v3 = T.simd.vld(epilogue_ub[r, 192], "NORM")
+                        row_max = T.simd.vmax(
+                            T.simd.vmax(v0, v1, mask_full),
+                            T.simd.vmax(v2, v3, mask_full),
+                            mask_full,
+                        )
+                    prev = T.simd.vld(max_ub[r, 0], "BRC_B32")
+                    merged = T.simd.vcmax(T.simd.vmax(row_max, prev, mask_full), mask_full)
+                    T.simd.vsts(max_ub[r, 0], merged, mask_one, "ONEPT_B32")
+
+        return _acc
+
+    def make_accumulate_f16(tile_m: int):
+        @T.macro
+        def _acc(epilogue_ub, max_ub, l0c, mad_n_idx, sid):
+            T.copy(
+                l0c[sid, mad_n_idx, 0:tile_m, 0:MAD_N],
+                epilogue_ub[0:tile_m, 0:MAD_N],
+                unit_flag_ctrl=3,
+            )
+            with T.SimdVF():
+                mask_full = T.simd.pset(32, "PAT_ALL")
+                mask_one = T.simd.pset(32, "PAT_VL1")
+                mask_h = T.simd.pset(16, "PAT_ALL")
+                for r in T.serial(tile_m):
+                    row16 = T.simd.vcmax(T.simd.vld(epilogue_ub[r, 0], "NORM"), mask_h)
+                    row_max = T.simd.vcvt(row16, "float32", part=0)
+                    prev = T.simd.vld(max_ub[r, 0], "BRC_B32")
+                    merged = T.simd.vcmax(T.simd.vmax(row_max, prev, mask_full), mask_full)
+                    T.simd.vsts(max_ub[r, 0], merged, mask_one, "ONEPT_B32")
+
+        return _acc
+
+    def make_store(full_rows: int, half_rows: int):
+        @T.macro
+        def _store(max_ub, gm_d, m_idx):
+            T.dual_copy(
+                max_ub[0:half_rows, 0:1],
+                gm_d[m_idx : m_idx + full_rows, 0:1],
+                l2_cache_ctrl=store_ctrl,
+            )
+
+        return _store
+
+    # compute variants
+    compute_full = make_compute(full_tile_m, num_mad_m_tiles)
+    compute_tail = make_compute(tail_tile_m, num_mad_m_tiles) if has_tail else compute_full
+    if use_f16:
+        acc_full = make_accumulate_f16(full_tile_m)
+        acc_tail = make_accumulate_f16(tail_tile_m) if has_tail else acc_full
+    else:
+        acc_full = make_accumulate_f32(block_m, block_m // 2)
+        acc_tail = make_accumulate_f32(tail_m, tail_m // 2) if has_tail else acc_full
+    store_full = make_store(block_m, block_m // 2)
+    store_tail = make_store(tail_m, tail_m // 2) if has_tail else store_full
+
+    @T.prim_func
+    def kernel(
+        gm_a: T.Tensor((M, K), "bfloat16"),
+        gm_b: T.Tensor((N, K), "bfloat16"),
+        gm_d: T.Tensor((M, 1), "float32"),
+    ):
+        with T.MixedKernel(config.num_blocks) as (block_idx, sid):
+            l1a = T.alloc_l1((block_m, block_k), "bfloat16")
+            l1b = T.alloc_l1((block_n, block_k), "bfloat16")
+            l0a = T.alloc_l0a((full_tile_m, MAD_K), "bfloat16")
+            l0b = T.alloc_l0b((MAD_N, MAD_K), "bfloat16")
+            l0c = T.alloc_l0c((num_mad_m_tiles, num_mad_n_tiles, full_tile_m, MAD_N), "float32")
+            epilogue_ub = T.alloc_shared((epi_rows, MAD_N), epi_dtype)
+            max_ub = T.alloc_shared((epi_rows, 1), "float32")
+            version_map = {
+                l1a: l1a_stages,
+                l1b: l1_stages,
+                l0a: config.num_l0_stages,
+                l0b: config.num_l0_stages,
+                epilogue_ub: epilogue_versions,
+                # max_ub is the cross-N running maximum: never version it.
+                max_ub: 1,
+            }
+            if l0c_stages > 1:
+                version_map[l0c] = l0c_stages
+            T.annotate_buffer_versions(version_map)
+
+            T.set_mmad_direction("n")
+            if block_idx < num_m_tiles:
+                m_idx = block_idx * block_m
+                actual_m = T.min(M - m_idx, block_m)
+                T.fill(max_ub, NEG_BIG)
+                if hoist_a:
+                    with T.Task():
+                        T.copy(
+                            gm_a[m_idx : m_idx + actual_m, 0:block_k],
+                            l1a[0:actual_m, 0:block_k],
+                            l2_cache_ctrl=l2a_ctrl,
+                        )
+                for n_tile in T.Pipelined(
+                    num_n_tiles,
+                    num_stages=pipe_stages,
+                    annotations={"enable_offset": True, "multi_buffer_eligible": [l0c]},
+                ):
+                    n_idx = n_tile * block_n
+                    actual_n = T.min(N - n_idx, block_n)
+                    with T.Task():
+                        if not hoist_a:
+                            T.copy(
+                                gm_a[m_idx : m_idx + actual_m, 0:block_k],
+                                l1a[0:actual_m, 0:block_k],
+                                l2_cache_ctrl=l2a_ctrl,
+                            )
+                        T.copy(
+                            gm_b[n_idx : n_idx + actual_n, 0:block_k],
+                            l1b[0:actual_n, 0:block_k],
+                            l2_cache_ctrl=l2b_ctrl,
+                        )
+                    if not has_tail or m_idx + block_m <= M:
+                        compute_full(l1a, l1b, l0a, l0b, l0c, actual_m, actual_n)
+                    else:
+                        compute_tail(l1a, l1b, l0a, l0b, l0c, actual_m, actual_n)
+
+                    with T.Stage(1 if pipe_stages > 1 else 0):
+                        for n_mad_tile_idx in T.Unroll(num_mad_n_tiles, explicit=True):
+                            for _ in T.serial(1):
+                                if not has_tail or m_idx + block_m <= M:
+                                    acc_full(epilogue_ub, max_ub, l0c, n_mad_tile_idx, sid)
+                                else:
+                                    acc_tail(epilogue_ub, max_ub, l0c, n_mad_tile_idx, sid)
+
+                with T.Stage(0):
+                    for _ in T.serial(1):
+                        if not has_tail or m_idx + block_m <= M:
+                            store_full(max_ub, gm_d, m_idx)
+                        else:
+                            store_tail(max_ub, gm_d, m_idx)
+
+    return tilelang.compile(kernel, target=target, compile_flags=COMPILE_FLAGS)

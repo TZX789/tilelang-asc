@@ -1,0 +1,17 @@
+{
+  "schema": "operator-harness/project@1",
+  "id": "bf16-rowmax-128",
+  "title": "Optimize BF16 GEMM 4096x4096x128 row-max MFU/BWU on fp16opt",
+  "status": "active",
+  "owner": "codeagent-rowmax-20261211",
+  "repositories": {},
+  "events": [
+    {
+      "sequence": 1,
+      "at": "2026-12-11T17:27:31.535670+00:00",
+      "action": "create",
+      "owner": "codeagent-rowmax-20261211",
+      "detail": null
+    }
+  ]
+}

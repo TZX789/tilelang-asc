@@ -414,6 +414,9 @@ def build_bf16_gemm_4096x4096x128(config: GemmConfig | None = None, *, target=No
     import tilelang
 
     cfg = config or resolve_heuristic_config()
+    if os.environ.get("ROWMAX_STRIP", "0") == "1":
+        from examples.ascend._rowmax_strip import build_strip
+        return build_strip(cfg, target=target)
     prog = bf16_gemm_4096x4096x128_prog(cfg)
     return tilelang.compile(prog, target=target, compile_flags=COMPILE_FLAGS)
 
