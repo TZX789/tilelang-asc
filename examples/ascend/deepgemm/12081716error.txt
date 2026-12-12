@@ -1,4 +1,4 @@
 python .workspace/bf16-rowmax-128/probe_mfu.py \
-    --capture .workspace/bf16-rowmax-128/runs/mfu80-r2 \
-    --repeats 3 \
-    --instr
+    --capture .workspace/bf16-rowmax-128/runs/mfu80-r3 \
+    --compare \
+    --repeats 4

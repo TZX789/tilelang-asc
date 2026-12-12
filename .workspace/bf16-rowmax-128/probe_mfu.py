@@ -1,4 +1,8 @@
-"""Analyze the saved 148-row run, or use --capture EMPTY_DIR --instr on a 28-AIC 950PR."""
+"""Analyze the saved 148-row run or profile a 28-AIC 950PR.
+
+Use --capture EMPTY_DIR --compare for the control and E7-E11 in alternating
+order. Use --capture EMPTY_DIR --instr for the original control plus debug trace.
+"""
 
 from __future__ import annotations
 
@@ -42,7 +46,7 @@ def summarize(directory):
     duration = float(op["Task Duration(us)"])
     print(f"{directory}  {op['Op Name']}  current/rated MHz {op['Current Freq']}/{op['Rated Freq']}")
     print(f"Task {duration:.3f} us, nominal MFU {100 * IDEAL_US / duration:.2f}%, target {TARGET_US:.4f} us")
-    for field in ("aic_cube", "aic_mte2", "aic_fixpipe", "aic"):
+    for field in ("aic_cube", "aic_mte1", "aic_mte2", "aic_fixpipe", "aic"):
         values = [float(r[field + "_time(us)"]) for r in full]
         print(f"  {field:12} full strips min/median/max us {min(values):.3f}/{median(values):.3f}/{max(values):.3f}"
               f"  over budget {sum(v > TARGET_US for v in values)}/27")
@@ -52,6 +56,43 @@ def summarize(directory):
     v = max(vectors, key=lambda row: float(row["aiv_time(us)"]))
     print(f"  max AIV {v['aiv_time(us)']} us on block {v['block_id']} {v['sub_block_id']}")
     return duration
+
+
+EXPERIMENTS = {
+    "control": (),
+    "E7": ("UNIFORM",),
+    "E8": ("RESIDENT",),
+    "E9": ("INTERLEAVE",),
+    "E10": ("UNIFORM", "RESIDENT"),
+    "E11": ("UNIFORM", "RESIDENT", "INTERLEAVE"),
+}
+
+
+def check_worker(source):
+    """Verify a clean build before timing and retain its generated device code."""
+    sys.path.insert(0, str(ROOT))
+    from examples.ascend import example_bf16_gemm_4096x4096x128 as example
+    import torch
+
+    device = torch.device("npu", torch.npu.current_device())
+    cores = torch.npu.get_device_properties(device.index).cube_core_num
+    if cores != 28:
+        raise RuntimeError(f"Expected a 28-AIC 950PR, got {cores} Cube cores")
+    kernel = example.build_bf16_gemm_4096x4096x128(example.resolve_heuristic_config(cores))
+    source.write_text(kernel.get_kernel_source(), encoding="utf-8")
+    example.verify_correctness(kernel, device)
+    # Only the final column wins. Encode the row ID across both K halves so
+    # wrong tail offsets, missing writes and stale A slots are visible exactly.
+    rows = torch.arange(example.M)
+    a = torch.zeros((example.M, example.K), dtype=torch.bfloat16)
+    b = torch.zeros((example.N, example.K), dtype=torch.bfloat16)
+    a[:, 0] = rows // 128 + 1
+    a[:, 64] = rows % 128
+    b[-1, 0], b[-1, 64] = 128, 1
+    d = torch.full((example.M, 1), float("-inf"), device=device, dtype=torch.float32)
+    kernel(a.to(device), b.to(device), d)
+    torch.testing.assert_close(d.cpu().flatten(), rows.float() + 128, rtol=0, atol=0)
+    print("Integer, Gaussian and row ID checks passed")
 
 
 def debug_worker(source):
@@ -87,7 +128,7 @@ def profile(out, env, name, metric, worker):
     return dest, log
 
 
-def capture(out, repeats, instr):
+def capture(out, repeats, instr, compare=False):
     print(f"Capture directory: {out}", flush=True)
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
@@ -98,17 +139,65 @@ def capture(out, repeats, instr):
     )
     try:
         logging.info("Starting capture in %s using %s", out, sys.executable)
-        run_capture(out, repeats, instr)
+        run_capture(out, repeats, instr, compare)
         logging.info("Capture complete in %s", out)
     except Exception:
         logging.exception("Capture failed. Check the last step's log in %s", out)
         raise
 
 
-def run_capture(out, repeats, instr):
+def compare_variants(out, env, repeats):
+    """Keep failed builds out of timing and preserve partial results for other variants."""
+    ready = {}
+    times = {}
+    with (out / "summary.txt").open("w", buffering=1) as summary:
+        for name, flags in EXPERIMENTS.items():
+            folder = out / name
+            folder.mkdir()
+            settings = {**env, **{f"ROWMAX_{key}": "1" for key in flags}}
+            logging.info("Checking %s %s", name, flags)
+            command = [sys.executable, str(Path(__file__).resolve()), "--check-worker", str(folder / "kernel.asc")]
+            with (folder / "correctness.log").open("w") as log:
+                result = subprocess.run(command, env=settings, stdout=log, stderr=subprocess.STDOUT)
+            if result.returncode:
+                print(f"{name} FAILED preflight, see {name}/correctness.log", file=summary)
+                logging.error("Preflight failed for %s", name)
+                continue
+            print(f"{name} {flags} correctness passed", file=summary)
+            ready[name] = settings
+            times[name] = []
+
+        for i in range(repeats):
+            order = list(ready)
+            if i % 2:
+                order.reverse()
+            for name in order:
+                try:
+                    dest, _ = profile(out / name, ready[name], f"clean-{i}", "Default", [str(EXAMPLE), "--worker"])
+                    with redirect_stdout(summary):
+                        times[name].append(summarize(dest))
+                except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as exc:
+                    logging.exception("Failed %s round %d", name, i)
+                    print(f"{name} FAILED round {i}: {exc}", file=summary)
+                    del ready[name]
+
+        print(f"Target {TARGET_US:.4f} us at 80% MFU", file=summary)
+        for name in ready:
+            duration = median(times[name])
+            speedup = median(times["control"]) / duration if "control" in ready else None
+            ratio = f"  control/variant {speedup:.3f}x" if speedup is not None else ""
+            print(f"{name} median {duration:.3f} us  MFU {100 * IDEAL_US / duration:.2f}%{ratio}  {times[name]}", file=summary)
+    print((out / "summary.txt").read_text())
+    if len(ready) != len(EXPERIMENTS):
+        raise RuntimeError("Incomplete comparison. See summary.txt and the logs for failed variants.")
+
+
+def run_capture(out, repeats, instr, compare=False):
     env = {k: v for k, v in os.environ.items() if not k.startswith("ROWMAX_")}
     env.pop("DEEPGEMM_NUM_CORES", None)
     env.update(ROWMAX_STRIP="1", ROWMAX_BLOCK_M="148", DEEPGEMM_VERIFY="1")
+    if compare:
+        return compare_variants(out, env, repeats)
     check_log = out / "correctness.log"
     logging.info("Checking correctness. Output in %s", check_log)
     with check_log.open("w") as stream:
@@ -145,15 +234,20 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--analyze", type=Path, default=HERE / "runs/r1-rowstrip")
     modes.add_argument("--capture", type=Path, help="New or empty directory for profiles and summary.txt")
+    modes.add_argument("--check-worker", type=Path, help=argparse.SUPPRESS)
     modes.add_argument("--debug-worker", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--repeats", type=int, default=3)
-    parser.add_argument("--instr", action="store_true", help="Also capture a separate diagnostic InstrTimeline with -g")
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument("--compare", action="store_true", help="Compare control and E7-E11 with correctness checks")
+    options.add_argument("--instr", action="store_true", help="Also capture a separate diagnostic InstrTimeline with -g")
     args = parser.parse_args()
-    if args.repeats < 1 or (args.instr and not args.capture):
-        parser.error("Use positive --repeats and specify --capture for --instr")
-    if args.debug_worker:
+    if args.repeats < 1 or ((args.instr or args.compare) and not args.capture):
+        parser.error("Use positive --repeats and specify --capture for --instr or --compare")
+    if args.check_worker:
+        check_worker(args.check_worker)
+    elif args.debug_worker:
         debug_worker(args.debug_worker)
     elif args.capture:
-        capture(args.capture.resolve(), args.repeats, args.instr)
+        capture(args.capture.resolve(), args.repeats, args.instr, args.compare)
     else:
         summarize(args.analyze)

@@ -4,6 +4,11 @@ Each core owns a whole M strip and loops over all N tiles, accumulating the
 per-row maximum locally in UB.  This removes the per-MAD_N atomic GM stores
 that dominate the baseline epilogue.
 
+Independent FP32 experiments for 148x256 strips with MAD_N=128:
+ROWMAX_UNIFORM=1 moves the tail split to the final store.
+ROWMAX_RESIDENT=1 keeps both K halves of A in L0A across N.
+ROWMAX_INTERLEAVE=1 requests a drain after each MAD_N result.
+
 Optional f16 epilogue (ROWMAX_F16=1) splits the strip's L0C into two M sub-tiles
 so each AIV can drain its own zero-origin L0C tile and convert fp32 -> fp16
 during FIXP, halving L0C->UB traffic.
@@ -61,7 +66,13 @@ def build_strip(config, *, target=None):
     store_ctrl = _int_env("ROWMAX_L2CD", config.l2_ctrl_store_cd)
     l2a_ctrl = _int_env("ROWMAX_L2A", config.l2_ctrl_a)
     l2b_ctrl = _int_env("ROWMAX_L2B", config.l2_ctrl_b)
-    hoist_a = os.environ.get("ROWMAX_HOIST_A", "0") == "1"
+    uniform = os.environ.get("ROWMAX_UNIFORM") == "1"
+    resident = os.environ.get("ROWMAX_RESIDENT") == "1"
+    interleave = os.environ.get("ROWMAX_INTERLEAVE") == "1"
+    # Interleaving drains each MAD_N before issuing the next group of GEMMs.
+    group_size = 1 if interleave else num_mad_n_tiles
+    num_groups = num_mad_n_tiles // group_size
+    hoist_a = resident or os.environ.get("ROWMAX_HOIST_A", "0") == "1"
     l1_stages = _int_env("ROWMAX_L1_STAGES", config.num_l1_stages)
     l1a_stages = 1 if hoist_a else l1_stages
     use_f16 = os.environ.get("ROWMAX_F16", "0") == "1"
@@ -69,6 +80,10 @@ def build_strip(config, *, target=None):
     l0c_stages = _int_env("ROWMAX_L0C_STAGES", 1)
     pipe_stages = _int_env("ROWMAX_PIPE_N", 1)
     epi_dtype = "float16" if use_f16 else "float32"
+
+    if uniform or resident or interleave:
+        if (block_m, block_n, MAD_N) != (148, 256, 128) or use_f16 or pipe_stages != 1 or l0c_stages != 1 or ufc != 3:
+            raise ValueError("Row-max experiments require FP32 148x256, MAD_N=128, PIPE_N=L0C_STAGES=1, UFC=3")
 
     # f16 path: two M sub-tiles so each AIV drains a zero-origin L0C tile.
     if use_f16:
@@ -82,36 +97,41 @@ def build_strip(config, *, target=None):
         tail_tile_m = tail_m
         num_mad_m_tiles = 1
     epi_rows = block_m // 2
-    has_tail = tail_m != block_m
+    has_tail = tail_m != block_m and not uniform
+    # A resident strip occupies 2 x 160 x 64 BF16 after NZ padding (40 KiB).
+    l0a_shape = (num_k_mad, full_tile_m, MAD_K) if resident else (full_tile_m, MAD_K)
+    l0a_versions = 1 if resident else config.num_l0_stages
 
     def _clamp(value, lower, upper):
         return T.max(T.min(value, upper), lower)
 
     def make_compute(tile_m: int, num_tiles: int):
         @T.macro
-        def _compute(l1a, l1b, l0a, l0b, l0c, actual_m, actual_n):
+        def _compute(l1a, l1b, l0a, l0b, l0c, actual_m, actual_n, first_n):
             for m_mad_tile_idx in T.Unroll(num_tiles, explicit=True):
                 m_mad_idx = m_mad_tile_idx * tile_m
                 if m_mad_idx < actual_m:
                     eff_mad_m = _clamp(actual_m - m_mad_idx, 0, tile_m)
-                    for n_mad_tile_idx in T.Unroll(num_mad_n_tiles, explicit=True):
+                    for local_n in T.Unroll(group_size, explicit=True):
+                        n_mad_tile_idx = first_n + local_n
                         n_mad_idx = n_mad_tile_idx * MAD_N
                         if n_mad_idx < actual_n:
                             eff_mad_n = _clamp(actual_n - n_mad_idx, 0, MAD_N)
                             for k_mad_tile_idx in T.serial(
                                 num_k_mad,
-                                annotations={"multi_buffer_eligible": [l0a, l0b]},
+                                annotations={"multi_buffer_eligible": [l0b] if resident else [l0a, l0b]},
                             ):
                                 with T.Stage(0):
                                     k_mad_idx = k_mad_tile_idx * MAD_K
                                     eff_mad_k = _clamp(block_k - k_mad_idx, 0, MAD_K)
-                                    T.copy(
-                                        l1a[
-                                            m_mad_idx : m_mad_idx + eff_mad_m,
-                                            k_mad_idx : k_mad_idx + eff_mad_k,
-                                        ],
-                                        l0a[0:eff_mad_m, 0:eff_mad_k],
-                                    )
+                                    if not resident:
+                                        T.copy(
+                                            l1a[
+                                                m_mad_idx : m_mad_idx + eff_mad_m,
+                                                k_mad_idx : k_mad_idx + eff_mad_k,
+                                            ],
+                                            l0a[0:eff_mad_m, 0:eff_mad_k],
+                                        )
                                     T.copy(
                                         l1b[
                                             n_mad_idx : n_mad_idx + eff_mad_n,
@@ -120,7 +140,7 @@ def build_strip(config, *, target=None):
                                         l0b[0:eff_mad_n, 0:eff_mad_k],
                                     )
                                     T.gemm(
-                                        l0a[0:eff_mad_m, 0:eff_mad_k],
+                                        l0a[k_mad_tile_idx, 0:eff_mad_m, 0:eff_mad_k] if resident else l0a[0:eff_mad_m, 0:eff_mad_k],
                                         l0b[0:eff_mad_n, 0:eff_mad_k],
                                         l0c[m_mad_tile_idx, n_mad_tile_idx, 0:eff_mad_m, 0:eff_mad_n],
                                         transpose_B=True,
@@ -213,7 +233,7 @@ def build_strip(config, *, target=None):
         with T.MixedKernel(config.num_blocks) as (block_idx, sid):
             l1a = T.alloc_l1((block_m, block_k), "bfloat16")
             l1b = T.alloc_l1((block_n, block_k), "bfloat16")
-            l0a = T.alloc_l0a((full_tile_m, MAD_K), "bfloat16")
+            l0a = T.alloc_l0a(l0a_shape, "bfloat16")
             l0b = T.alloc_l0b((MAD_N, MAD_K), "bfloat16")
             l0c = T.alloc_l0c((num_mad_m_tiles, num_mad_n_tiles, full_tile_m, MAD_N), "float32")
             epilogue_ub = T.alloc_shared((epi_rows, MAD_N), epi_dtype)
@@ -221,7 +241,7 @@ def build_strip(config, *, target=None):
             version_map = {
                 l1a: l1a_stages,
                 l1b: l1_stages,
-                l0a: config.num_l0_stages,
+                l0a: l0a_versions,
                 l0b: config.num_l0_stages,
                 epilogue_ub: epilogue_versions,
                 # max_ub is the cross-N running maximum: never version it.
@@ -233,8 +253,9 @@ def build_strip(config, *, target=None):
 
             T.set_mmad_direction("n")
             if block_idx < num_m_tiles:
-                m_idx = block_idx * block_m
-                actual_m = T.min(M - m_idx, block_m)
+                # The last full-width read overlaps 48 input rows. Only the final store masks them.
+                m_idx = T.min(block_idx * block_m, M - block_m) if uniform else block_idx * block_m
+                actual_m = block_m if uniform else T.min(M - m_idx, block_m)
                 T.fill(max_ub, NEG_BIG)
                 if hoist_a:
                     with T.Task():
@@ -242,6 +263,12 @@ def build_strip(config, *, target=None):
                             gm_a[m_idx : m_idx + actual_m, 0:block_k],
                             l1a[0:actual_m, 0:block_k],
                             l2_cache_ctrl=l2a_ctrl,
+                        )
+                if resident:
+                    for part in T.Unroll(num_k_mad, explicit=True):
+                        T.copy(
+                            l1a[0:actual_m, part * MAD_K : (part + 1) * MAD_K],
+                            l0a[part, 0:actual_m, 0:MAD_K],
                         )
                 for n_tile in T.Pipelined(
                     num_n_tiles,
@@ -262,22 +289,39 @@ def build_strip(config, *, target=None):
                             l1b[0:actual_n, 0:block_k],
                             l2_cache_ctrl=l2b_ctrl,
                         )
-                    if not has_tail or m_idx + block_m <= M:
-                        compute_full(l1a, l1b, l0a, l0b, l0c, actual_m, actual_n)
-                    else:
-                        compute_tail(l1a, l1b, l0a, l0b, l0c, actual_m, actual_n)
+                    for group in T.Unroll(num_groups, explicit=True):
+                        first_n = group * group_size
+                        if not has_tail or m_idx + block_m <= M:
+                            compute_full(l1a, l1b, l0a, l0b, l0c, actual_m, actual_n, first_n)
+                        else:
+                            compute_tail(l1a, l1b, l0a, l0b, l0c, actual_m, actual_n, first_n)
 
-                    with T.Stage(1 if pipe_stages > 1 else 0):
-                        for n_mad_tile_idx in T.Unroll(num_mad_n_tiles, explicit=True):
-                            for _ in T.serial(1):
-                                if not has_tail or m_idx + block_m <= M:
-                                    acc_full(epilogue_ub, max_ub, l0c, n_mad_tile_idx, sid)
-                                else:
-                                    acc_tail(epilogue_ub, max_ub, l0c, n_mad_tile_idx, sid)
+                        with T.Stage(1 if pipe_stages > 1 else 0):
+                            for offset in T.Unroll(group_size, explicit=True):
+                                for _ in T.serial(1):
+                                    if not has_tail or m_idx + block_m <= M:
+                                        acc_full(epilogue_ub, max_ub, l0c, first_n + offset, sid)
+                                    else:
+                                        acc_tail(epilogue_ub, max_ub, l0c, first_n + offset, sid)
 
                 with T.Stage(0):
                     for _ in T.serial(1):
-                        if not has_tail or m_idx + block_m <= M:
+                        if uniform:
+                            # Final AIV0 owns [3996,4022), AIV1 owns [4022,4096).
+                            if sid == 0:
+                                skip = block_idx * block_m - m_idx
+                                T.copy(
+                                    max_ub[skip:epi_rows, 0:1],
+                                    gm_d[block_idx * block_m : m_idx + epi_rows, 0:1],
+                                    l2_cache_ctrl=store_ctrl,
+                                )
+                            else:
+                                T.copy(
+                                    max_ub[0:epi_rows, 0:1],
+                                    gm_d[m_idx + epi_rows : m_idx + block_m, 0:1],
+                                    l2_cache_ctrl=store_ctrl,
+                                )
+                        elif not has_tail or m_idx + block_m <= M:
                             store_full(max_ub, gm_d, m_idx)
                         else:
                             store_tail(max_ub, gm_d, m_idx)
