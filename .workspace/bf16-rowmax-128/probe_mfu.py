@@ -5,6 +5,8 @@ runs and an E8 trace. With no names, --compare runs the original control and
 E7-E11. The optional debug trace always profiles the first variant separately.
 R5: --capture EMPTY_DIR --compare E8 E13 E16 E17B E17C E17D --repeats 4
 E8 doubles as E17A. B/C consume only sampled columns and are diagnostic-only.
+R6: --capture EMPTY_DIR --r6 --repeats 2 runs E8, E16, E18, E17D and
+the E19 FIXP sweep. M computes every tile and R replays the first tile.
 """
 
 from __future__ import annotations
@@ -55,8 +57,10 @@ def summarize(directory, *, variant=None, per_core=None):
     if variant is None:
         # Also label standalone reanalysis of a saved probe directory.
         variant = next((p.name for p in (directory.resolve(), *directory.resolve().parents) if p.name in EXPERIMENTS), None)
-    partial = variant in PARTIAL
+    diagnostic = variant in DIAGNOSTICS
     tail = 18 if variant == "E16" else 27
+    if variant in FIXP_PROBES or variant in ("E7", "E10", "E11", "E18"):
+        tail = None
     (op,) = read_csv(directory, "OpBasicInfo.csv")
     if (op["Block Dim"], op["Mix Block Dim"]) != ("28", "56") or "kernel" not in op["Op Name"]:
         raise ValueError(f"Unexpected launch: {op}")
@@ -72,8 +76,8 @@ def summarize(directory, *, variant=None, per_core=None):
     print(f"{directory}  {op['Op Name']}  current/rated MHz {op['Current Freq']}/{op['Rated Freq']}")
     if not 0 < duration < float("inf"):
         raise ValueError(f"Invalid duration {duration}")
-    if partial:
-        print(f"Diagnostic-only {variant}: {duration:.3f} us, sampled output")
+    if diagnostic:
+        print(f"Diagnostic-only {variant}: {duration:.3f} us")
     else:
         print(f"Task {duration:.3f} us, nominal {throughput(duration)}, target {TARGET_US:.4f} us")
     if per_core is not None:
@@ -84,8 +88,28 @@ def summarize(directory, *, variant=None, per_core=None):
                                *(row[f"{field}_time(us)"] for field in CORE_FIELDS)])
     for field in ("aic_cube", "aic_mte1", "aic_mte2", "aic_fixpipe", "aic"):
         values = [float(r[field + "_time(us)"]) for r in full]
-        print(f"  {field:12} full strips min/median/max us {min(values):.3f}/{median(values):.3f}/{max(values):.3f}"
-              f"  over budget {sum(v > TARGET_US for v in values)}/27")
+        budget = "" if diagnostic else f"  over budget {sum(v > TARGET_US for v in values)}/{len(values)}"
+        print(f"  {field:12} full strips min/median/max us {min(values):.3f}/{median(values):.3f}/{max(values):.3f}{budget}")
+    if variant == "E18":
+        for label, blocks in (("main + tail", range(16)), ("main only", range(16, 28))):
+            group = [r for r in cubes if int(r["block_id"]) in blocks]
+            aivs = [r for r in vectors if int(r["block_id"]) in blocks]
+            print(f"  {label} median us " + " ".join(
+                f"{field}={median(float(r[field + '_time(us)']) for r in records):.3f}"
+                for field, records in (("aic", group), ("aic_cube", group), ("aic_fixpipe", group),
+                                       ("aiv", aivs), ("aiv_mte3", aivs))
+            ))
+    if variant in FIXP_PROBES:
+        height, replay = FIXP_PROBES[variant]
+        # Count logical FP32 bytes, excluding padding. Both modes retain AIV reduction.
+        fix_us = median(float(r["aic_fixpipe_time(us)"]) for r in cubes)
+        if fix_us <= 0:
+            raise ValueError("Missing FIXP activity")
+        rate = height * 4096 * 4 / fix_us
+        mhz = float(op["Current Freq"])
+        cycles = f", {rate / mhz:.2f} B/cycle" if mhz > 0 else ""
+        print(f"  {'replay' if replay else 'mixed'} {height} rows, median per-core FIXP "
+              f"{fix_us * 1000 / 32:.2f} ns/transfer, {rate / 1000:.2f} GB/s{cycles}")
     for key in ("aic_time(us)", "aic_fixpipe_time(us)"):
         r = max(cubes, key=lambda row: float(row[key]))
         print(f"  max {key} block {r['block_id']}  AIC {r['aic_time(us)']}  FIXP {r['aic_fixpipe_time(us)']}")
@@ -102,6 +126,7 @@ def summarize(directory, *, variant=None, per_core=None):
     return duration
 
 
+FIXP_PROBES = {f"E19{mode}{rows}": (rows, mode == "R") for rows in (128, 144, 148, 160) for mode in ("M", "R")}
 EXPERIMENTS = {
     "control": (),
     "E7": ("UNIFORM",),
@@ -115,8 +140,12 @@ EXPERIMENTS = {
     "E17B": ("RESIDENT",),
     "E17C": ("RESIDENT",),
     "E17D": ("RESIDENT",),
+    "E18": ("RESIDENT", "SPLIT_TAIL"),
+    **{name: ("RESIDENT",) for name in FIXP_PROBES},
 }
 PARTIAL = ("E17B", "E17C")
+DIAGNOSTICS = (*PARTIAL, *FIXP_PROBES)
+R6 = ("E8", "E16", "E18", "E17D", *FIXP_PROBES)
 CORE_FIELDS = ("aic", "aic_cube", "aic_mte1", "aic_mte2", "aic_fixpipe", "aiv", "aiv_vec", "aiv_mte3")
 DEFAULT_COMPARISON = ("control", "E7", "E8", "E9", "E10", "E11")
 
@@ -144,8 +173,19 @@ def partial_worker(variant, source):
 
     # This process is dedicated to a single diagnostic. No environment switch
     # can accidentally enable partial outputs in the standalone benchmark.
-    strip.build_strip = partial(strip.build_strip, diagnostic=variant)
-    example.ref_program = partial(sampled_reference, variant=variant)
+    if variant in FIXP_PROBES:
+        rows, replay = FIXP_PROBES[variant]
+        # Keep E8's schedule even when the probe input height changes.
+        cfg = example.resolve_heuristic_config(28)
+        example.resolve_heuristic_config = lambda cores: cfg
+        example.M = 28 * rows
+        strip.build_strip = partial(strip.build_strip, fixp_rows=rows, replay=replay)
+        if replay:
+            reference = example.ref_program
+            example.ref_program = lambda a, b: reference(a, b[:256])
+    else:
+        strip.build_strip = partial(strip.build_strip, diagnostic=variant)
+        example.ref_program = partial(sampled_reference, variant=variant)
     if source is None:
         example.run_worker()
     else:
@@ -162,14 +202,17 @@ def check_worker(source, diagnostic=None):
     cores = torch.npu.get_device_properties(device.index).cube_core_num
     if cores != 28:
         raise RuntimeError(f"Expected a 28-AIC 950PR, got {cores} Cube cores")
+    print("Building kernel", flush=True)
     kernel = example.build_bf16_gemm_4096x4096x128(example.resolve_heuristic_config(cores))
     source.write_text(kernel.get_kernel_source(), encoding="utf-8")
+    print("Checking integer and Gaussian inputs", flush=True)
     example.verify_correctness(kernel, device)
     if diagnostic:
-        print(f"{diagnostic} sampled reference checks passed")
+        print(f"{diagnostic} reference checks passed")
         return
     # Only the final column wins. Encode the row ID across both K halves so
     # wrong tail offsets, missing writes and stale A slots are visible exactly.
+    print("Checking row IDs", flush=True)
     rows = torch.arange(example.M)
     a = torch.zeros((example.M, example.K), dtype=torch.bfloat16)
     b = torch.zeros((example.N, example.K), dtype=torch.bfloat16)
@@ -180,6 +223,21 @@ def check_worker(source, diagnostic=None):
     kernel(a.to(device), b.to(device), d)
     torch.testing.assert_close(d.cpu().flatten(), rows.float() + 128, rtol=0, atol=0)
     print("Integer, Gaussian and row ID checks passed")
+    if os.environ.get("ROWMAX_SPLIT_TAIL") == "1":
+        # Give each of the 16 contributors a unique winner in each 64-column
+        # quarter of its tile, covering both halves of the output strip.
+        print("Checking all 16 tail contributors", flush=True)
+        r = torch.arange(64)
+        a.zero_()
+        b.zero_()
+        a[4032 + r, r] = 1
+        b[(r % 16) * 256 + (r // 16) * 64, r] = (r + 1).to(b.dtype)
+        expected = example.ref_program(a, b)
+        for _ in range(3):
+            d.fill_(float("-inf"))
+            kernel(a.to(device), b.to(device), d)
+            torch.testing.assert_close(d.cpu(), expected, rtol=0, atol=0)
+        print("Tail contributor checks passed")
 
 
 def debug_worker(source):
@@ -233,6 +291,16 @@ def capture(out, repeats, instr, compare=None):
         raise
 
 
+def include_error(summary, log):
+    """Include enough context to diagnose failures when raw logs are ignored by Git."""
+    if log.is_file():
+        with log.open("rb") as stream:
+            stream.seek(max(0, log.stat().st_size - 8192))
+            lines = stream.read().decode("utf-8", errors="replace").splitlines()
+        print(f"--- {log.parent.name}/{log.name} (last 60 lines, up to 8 KiB) ---", file=summary)
+        print("\n".join(lines[-60:]) or "(empty log)", file=summary)
+
+
 def compare_variants(out, env, repeats, variants, instr):
     """Keep failed builds out of timing and preserve partial results for other variants."""
     baseline = variants[0]
@@ -250,16 +318,17 @@ def compare_variants(out, env, repeats, variants, instr):
                 settings["ROWMAX_EPI_STAGES"] = "3"
             logging.info("Checking %s %s", name, flags)
             command = [sys.executable, str(Path(__file__).resolve()), "--check-worker", str(folder / "kernel.asc")]
-            if name in PARTIAL:
+            if name in DIAGNOSTICS:
                 command.extend(["--partial-worker", name])
             with (folder / "correctness.log").open("w") as log:
                 result = subprocess.run(command, env=settings, stdout=log, stderr=subprocess.STDOUT)
             if result.returncode:
-                print(f"{name} FAILED preflight, see {name}/correctness.log", file=summary)
+                print(f"{name} FAILED preflight (exit {result.returncode})", file=summary)
+                include_error(summary, folder / "correctness.log")
                 logging.error("Preflight failed for %s", name)
                 continue
-            if name in PARTIAL:
-                print(f"{name} diagnostic-only, sampled reference passed", file=summary)
+            if name in DIAGNOSTICS:
+                print(f"{name} diagnostic-only, reference passed", file=summary)
             else:
                 print(f"{name} {flags} correctness passed", file=summary)
             ready[name] = settings
@@ -271,7 +340,7 @@ def compare_variants(out, env, repeats, variants, instr):
                 order.reverse()
             for name in order:
                 try:
-                    if name in PARTIAL:
+                    if name in DIAGNOSTICS:
                         worker = [str(Path(__file__).resolve()), "--partial-worker", name]
                     else:
                         worker = [str(EXAMPLE), "--worker"]
@@ -282,12 +351,13 @@ def compare_variants(out, env, repeats, variants, instr):
                 except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as exc:
                     logging.exception("Failed %s round %d", name, i)
                     print(f"{name} FAILED round {i}: {exc}", file=summary)
+                    include_error(summary, out / name / f"clean-{i}.log")
                     del ready[name]
 
         print(f"Target {TARGET_US:.4f} us at 80% MFU", file=summary)
         for name in ready:
             duration = median(times[name])
-            if name in PARTIAL:
+            if name in DIAGNOSTICS:
                 print(f"{name} diagnostic-only median {duration:.3f} us  {times[name]}", file=summary)
                 continue
             speedup = median(times[baseline]) / duration if baseline in ready else None
@@ -349,19 +419,21 @@ if __name__ == "__main__":
     modes.add_argument("--capture", type=Path, help="New or empty directory for profiles and summary.txt")
     modes.add_argument("--check-worker", type=Path, help=argparse.SUPPRESS)
     modes.add_argument("--debug-worker", type=Path, help=argparse.SUPPRESS)
-    parser.add_argument("--partial-worker", choices=PARTIAL, help=argparse.SUPPRESS)
+    parser.add_argument("--partial-worker", choices=DIAGNOSTICS, help=argparse.SUPPRESS)
     parser.add_argument("--repeats", type=int, default=3)
-    parser.add_argument("--compare", nargs="*", metavar="NAME", help="Variants in order, first is baseline. Choices: " + ", ".join(EXPERIMENTS))
+    comparisons = parser.add_mutually_exclusive_group()
+    comparisons.add_argument("--compare", nargs="*", metavar="NAME", help="Variants in order, first is baseline. Choices: " + ", ".join(EXPERIMENTS))
+    comparisons.add_argument("--r6", action="store_const", const=R6, dest="compare", help="Run E8, E16, E18, E17D and all E19 probes")
     parser.add_argument("--instr", action="store_true", help="Collect a separate -g InstrTimeline for the baseline")
     args = parser.parse_args()
     if args.compare is not None:
         args.compare = args.compare or DEFAULT_COMPARISON
-        if args.compare[0] in PARTIAL:
+        if args.compare[0] in DIAGNOSTICS:
             parser.error("Choose a full-output baseline first, for example --compare E8 E17B E17C")
         if len(set(args.compare)) != len(args.compare) or set(args.compare) - EXPERIMENTS.keys():
             parser.error("Use unique comparison names from " + ", ".join(EXPERIMENTS))
     if args.repeats < 1 or ((args.instr or args.compare) and not args.capture):
-        parser.error("Use positive --repeats and specify --capture for --instr or --compare")
+        parser.error("Use positive --repeats and specify --capture for --instr, --compare or --r6")
     if args.partial_worker:
         if args.capture or args.debug_worker:
             parser.error("A diagnostic worker cannot run a capture or debug worker")
