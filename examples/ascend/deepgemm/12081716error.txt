@@ -1,4 +1,12 @@
-
-python .workspace/bf16-rowmax-128/probe_mfu.py \
-  --capture .workspace/bf16-rowmax-128/runs/mfu80-r8 \
-  --r8 --repeats 4
+root@44c49407f708:/home/x00933219/tilelang-tzx/tilelang-asc# python examples/ascend/example_bf16_gemm_rowmax_4096x4096x128.py --msprof-op
+grep: write error: Broken pipe
+Loading tilelang libs from dev root: /home/x00933219/tilelang-tzx/tilelang-asc/build
+2026-12-12 16:52:44  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `kernel` with `out_idx=None`
+2026-12-12 16:52:47  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `kernel`
+Traceback (most recent call last):
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/example_bf16_gemm_rowmax_4096x4096x128.py", line 227, in <module>
+    main()
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/example_bf16_gemm_rowmax_4096x4096x128.py", line 212, in main
+    bench.verify_correctness(kernel, device, output_dtype=torch.float16)
+TypeError: verify_correctness() got an unexpected keyword argument 'output_dtype'
+[ERROR] 2026-12-12-16:52:48 (PID:515978, Device:-1, RankID:-1) ERR99999 UNKNOWN applicaiton exception
