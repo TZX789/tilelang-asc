@@ -7,7 +7,7 @@ if [[ ${1-} == --dry-run ]]; then
     dry_run=true
     shift
 fi
-run=${1-mfu80-r8}
+run=${1-mfu80-r9}
 if (( $# > 1 )) || [[ ! $run =~ ^[[:alnum:]][[:alnum:]_.-]*$ ]]; then
     printf 'Usage: %s [--dry-run] [RUN_ID]\n' "$0" >&2
     exit 2
@@ -23,7 +23,9 @@ cd -- "$run"
 
 # Only inspect the runner's output locations. A matching filename in a
 # profiler dump, backup or unrelated variant must not enter the index.
-if [[ $run == mfu80-r8 ]]; then
+if [[ $run == mfu80-r9 ]]; then
+    variants=(E23 E24A E24B E20A E26)
+elif [[ $run == mfu80-r8 ]]; then
     variants=(E20A E22 E23)
 elif [[ $run == mfu80-r7 ]]; then
     variants=(E8 E20A E20B)
@@ -45,6 +47,15 @@ for name in summary.txt per_core.csv trace.json.gz waits.json waits.md kernel.as
     for dir in "${dirs[@]}"; do
         path="$dir/$name"
         [[ -f $path && ! -L $path && ! -L $dir ]] || continue
+        if [[ $name == trace.json.gz ]]; then
+            gzip --test -- "$path"
+            raw=$(git hash-object --no-filters -- "$path")
+            filtered=$(git hash-object --path="$path" -- "$path")
+            if [[ $raw != "$filtered" ]]; then
+                printf 'Git would change %s. Check the trace.json.gz binary rule in .gitattributes.\n' "$path" >&2
+                exit 1
+            fi
+        fi
         files+=("$path")
         found=true
     done

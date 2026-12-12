@@ -11,6 +11,8 @@ R7: --capture EMPTY_DIR --r7 --repeats 4 compares E8, E20A (160 rows
 first) and E20B (160 rows last), then traces the fastest median for E21.
 R8: --capture EMPTY_DIR --r8 --repeats 4 compares E20A, E22 (separate N
 loops) and E23 (four L0B slots), then traces the fastest median.
+R9: --capture EMPTY_DIR --r9 --repeats 4 compares E23, two cyclic B
+traversals and E20A. E26 traces the fastest full kernel separately.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 import shutil
 from statistics import median
 import subprocess
@@ -141,7 +144,9 @@ def summarize(directory, *, variant=None, per_core=None):
 
 
 FIXP_PROBES = {f"E19{mode}{rows}": (rows, mode == "R") for rows in (128, 144, 148, 160) for mode in ("M", "R")}
-LARGE_BLOCKS = {"E20A": range(4), "E20B": range(24, 28), "E22": range(4), "E23": range(4)}
+B_GROUPS = {"E24A": 4, "E24B": 16}
+LARGE_BLOCKS = {name: range(4) for name in ("E20A", "E22", "E23", *B_GROUPS)}
+LARGE_BLOCKS["E20B"] = range(24, 28)
 EXPERIMENTS = {
     "control": (),
     "E7": ("UNIFORM",),
@@ -161,12 +166,14 @@ EXPERIMENTS = {
     "E20B": ("RESIDENT", "LARGE_LAST"),
     "E22": ("RESIDENT", "LARGE_FIRST", "SPECIALIZE"),
     "E23": ("RESIDENT", "LARGE_FIRST", "L0B4"),
+    **{name: ("RESIDENT", "LARGE_FIRST", "L0B4") for name in B_GROUPS},
 }
 PARTIAL = ("E17B", "E17C")
 DIAGNOSTICS = (*PARTIAL, *FIXP_PROBES)
 R6 = ("E8", "E16", "E18", "E17D", *FIXP_PROBES)
 R7 = ("E8", "E20A", "E20B")
 R8 = ("E20A", "E22", "E23")
+R9 = ("E23", "E24A", "E24B", "E20A")
 CORE_FIELDS = ("aic", "aic_cube", "aic_mte1", "aic_mte2", "aic_fixpipe", "aiv", "aiv_vec", "aiv_mte3")
 DEFAULT_COMPARISON = ("control", "E7", "E8", "E9", "E10", "E11")
 
@@ -274,7 +281,23 @@ def check_worker(source, diagnostic=None):
         print("Tail contributor checks passed")
 
 
-def debug_worker(source):
+def short_reference(a, b, groups):
+    """Independent FP32 oracle for a diagnostic sweep of four 256-column tiles."""
+    import torch
+
+    scores = (a.float() @ b.float().T).reshape(len(a), 16, 256).amax(dim=2)
+    result = []
+    start = 0
+    for block in range(28):
+        end = start + (160 if block < 4 else 144)
+        first = (block * 16 // groups) % 16
+        tiles = [(first + j) % 16 for j in range(4)]
+        result.append(scores[start:end, tiles].amax(dim=1, keepdim=True))
+        start = end
+    return torch.cat(result)
+
+
+def debug_worker(source, *, short=False):
     # Only this subprocess builds with symbols. Keep the example's normal worker and inputs.
     sys.path.insert(0, str(ROOT))
     from examples.ascend import _rowmax_strip as strip
@@ -282,8 +305,13 @@ def debug_worker(source):
 
     strip.COMPILE_FLAGS = [*strip.COMPILE_FLAGS, "-g"]
     build = strip.build_strip
+    if short:
+        groups = int(os.environ.get("ROWMAX_B_GROUPS", "1"))
+        example.ref_program = lambda a, b: short_reference(a, b, groups)
 
     def save_source(*args, **kwargs):
+        if short:
+            kwargs["short_trace"] = True
         kernel = build(*args, **kwargs)
         source.write_text(kernel.get_kernel_source(), encoding="utf-8")
         return kernel
@@ -292,14 +320,16 @@ def debug_worker(source):
     example.run_worker()
 
 
-def profile(out, env, name, metric, worker):
+def profile(out, env, name, metric, worker, *, pipes=None):
     dest = out / name
     dest.mkdir()
     command = [
         "msprof", "op", f"--aic-metrics={metric}", "--kernel-name=kernel",
         "--launch-count=1", "--launch-skip-before-match=3", "--replay-mode=kernel",
-        f"--output={dest}", sys.executable, *worker,
     ]
+    if pipes:
+        command.append(f"--instr-timeline-pipe={pipes}")
+    command.extend([f"--output={dest}", sys.executable, *worker])
     log = out / f"{name}.log"
     logging.info("Running %s. Profiler output in %s", metric, log)
     with log.open("w") as stream:
@@ -335,50 +365,92 @@ def include_error(summary, log):
         print("\n".join(lines[-60:]) or "(empty log)", file=summary)
 
 
-def trace_coverage(archive, summary):
+def trace_coverage(archive, summary, *, tiles=16):
     """Audit instruction counts independently of the profiler's truncation warning."""
     with gzip.open(archive, "rt", encoding="utf-8") as stream:
         raw = json.load(stream)
     events = raw.get("traceEvents", []) if isinstance(raw, dict) else raw
     counts = {}
+    starts = {}
     for event in events:
         if not isinstance(event, dict) or event.get("ph") != "X":
             continue
         core = str(event.get("pid", ""))
         if core.endswith(".cubecore"):
-            counts.setdefault(core, Counter())[event.get("name")] += 1
-    # Both strip heights sweep 16 N tiles, each with two 128-column
-    # results. Each result takes two K64 MMADs and one FIXP transfer.
+            op = event.get("name")
+            counts.setdefault(core, Counter())[op] += 1
+            if op in ("MMAD", "FIX_L0C_TO_UB") and "ts" in event:
+                starts.setdefault((core, op), []).append(float(event["ts"]))
+    # Each tile produces two 128-column results, each with two K64 MMADs.
     incomplete = not counts
     for core, ops in sorted(counts.items()):
         mmads, transfers = ops["MMAD"], ops["FIX_L0C_TO_UB"]
-        print(f"  {core} MMAD {mmads}/64, FIXP {transfers}/32", file=summary)
-        incomplete |= (mmads, transfers) != (64, 32)
+        print(f"  {core} MMAD {mmads}/{4 * tiles}, FIXP {transfers}/{2 * tiles}", file=summary)
+        for op, expected in (("MMAD", 4 * tiles), ("FIX_L0C_TO_UB", 2 * tiles)):
+            times = sorted(starts.get((core, op), []))
+            if ops[op] != expected or len(times) != expected:
+                incomplete = True
+                continue
+            intervals = [b - a for a, b in zip(times, times[1:])]
+            print(f"    {op} median issue interval {median(intervals) * 1000:.1f} ns", file=summary)
     if incomplete:
-        print("E21 warning: unexpected instruction counts. Avoid inferring full-loop overlap from this trace.", file=summary)
+        print("Trace warning: unexpected instruction counts or timestamps. Avoid inferring full-loop overlap.", file=summary)
+    return not incomplete
 
 
-def trace_fastest(out, fastest, settings, summary):
-    """Record E21 separately, even when other variants failed earlier."""
-    print(f"E21 diagnostic only, tracing {fastest} after all clean rounds", file=summary)
-    trace_dir = out / fastest
+def focused_pipes(summary):
+    """Check the installed msprof on the device server before requesting a pipe filter."""
     try:
-        capture_trace(trace_dir, settings)
-        trace_coverage(trace_dir / "trace.json.gz", summary)
+        help_text = subprocess.run(
+            ["msprof", "op", "--help"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, errors="replace", timeout=15,
+        ).stdout
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"E26 could not inspect msprof options ({exc})", file=summary)
+        return None
+    option = "--instr-timeline-pipe"
+    if option not in help_text:
+        return None
+    detail = help_text.rsplit(option, 1)[-1].split("--", 1)[0].lower()
+    fix = re.search(r"\b(fixpipe|fixp|fix)\b", detail)
+    # Some installations advertise only the Cube and Vector selectors.
+    # Keep the Cube-only trace for issue intervals and use the short trace
+    # to sample the other pipes if the selector omits FIXP.
+    return f"cube|{fix[1]}" if fix else "cube"
+
+
+def trace_fastest(out, fastest, settings, summary, *, focused=False, short=False):
+    """Keep the full and reduced diagnostic launches separate from clean timing."""
+    label = "E26" if focused else "E21"
+    pipes = focused_pipes(summary) if focused and not short else None
+    tiles = 4 if short else 16
+    print(f"{label} diagnostic only, tracing {fastest} after all clean rounds "
+          f"({tiles} tiles, pipes={pipes or 'default'})", file=summary)
+    trace_dir = out / ("E26" if short else fastest)
+    if short:
+        trace_dir.mkdir()
+    try:
+        capture_trace(trace_dir, settings, pipes=pipes, short=short)
+        complete = trace_coverage(trace_dir / "trace.json.gz", summary, tiles=tiles)
         report_path = trace_dir / "waits.json"
         if report_path.is_file():
             report = json.loads(report_path.read_text())
             cores = [c for c in report["sampled_cores"] if c.endswith(".cubecore")]
-            print(f"E21 sampled Cube IDs {cores}, {report['total_instructions']} instruction events", file=summary)
+            print(f"{label} sampled Cube IDs {cores}, {report['total_instructions']} instruction events", file=summary)
             for warning in report["warnings"]:
-                print(f"E21 warning: {warning}", file=summary)
+                print(f"{label} warning: {warning}", file=summary)
         else:
-            print(f"E21 needs offline parsing. Keep {fastest}/trace.json.gz and tl_kernel.asc", file=summary)
+            print(f"{label} needs offline parsing. Keep {trace_dir.name}/trace.json.gz and tl_kernel.asc", file=summary)
     except (subprocess.CalledProcessError, OSError, EOFError, ValueError, KeyError) as exc:
-        print(f"E21 FAILED for {fastest}: {exc}", file=summary)
+        print(f"{label} FAILED for {fastest}: {exc}", file=summary)
         include_error(summary, trace_dir / "diagnostic.log")
         include_error(summary, trace_dir / "parser.log")
-        raise
+        if not focused or short:
+            raise
+        complete = False
+    if focused and not short and not complete:
+        print("E26 retry with four tiles and all pipes. This measures a shorter workload.", file=summary)
+        trace_fastest(out, fastest, settings, summary, focused=True, short=True)
 
 
 def compare_variants(out, env, repeats, variants, instr):
@@ -396,6 +468,9 @@ def compare_variants(out, env, repeats, variants, instr):
             settings = {**env, **{f"ROWMAX_{key}": "1" for key in flags}}
             if name == "E17D":
                 settings["ROWMAX_EPI_STAGES"] = "3"
+            if name in B_GROUPS:
+                settings["ROWMAX_B_GROUPS"] = str(B_GROUPS[name])
+                print(f"{name} staggered B loads across {B_GROUPS[name]} starting tiles", file=summary)
             logging.info("Checking %s %s", name, flags)
             command = [sys.executable, str(Path(__file__).resolve()), "--check-worker", str(folder / "kernel.asc")]
             if name in DIAGNOSTICS:
@@ -443,7 +518,7 @@ def compare_variants(out, env, repeats, variants, instr):
             speedup = median(times[baseline]) / duration if baseline in ready else None
             ratio = f"  {baseline}/variant {speedup:.3f}x" if speedup is not None else ""
             print(f"{name} median {duration:.3f} us  {throughput(duration)}{ratio}  {times[name]}", file=summary)
-        if instr == "fastest" and ready:
+        if instr in ("fastest", "focused") and ready:
             fastest = min(ready, key=lambda name: median(times[name]))
             if baseline in ready:
                 for name in ready:
@@ -452,7 +527,7 @@ def compare_variants(out, env, repeats, variants, instr):
                     deltas = [a - b for a, b in zip(times[baseline], times[name])]
                     print(f"{name} faster than {baseline} in {sum(d > 0 for d in deltas)}/{repeats} rounds, "
                           f"median paired saving {median(deltas):+.3f} us", file=summary)
-            trace_fastest(out, fastest, ready[fastest], summary)
+            trace_fastest(out, fastest, ready[fastest], summary, focused=instr == "focused")
     print((out / "summary.txt").read_text())
     if instr == "baseline" and baseline in ready:
         capture_trace(out / baseline, ready[baseline])
@@ -484,11 +559,13 @@ def run_capture(out, repeats, instr, compare=None):
         capture_trace(out, env)
 
 
-def capture_trace(out, env):
+def capture_trace(out, env, *, pipes=None, short=False):
     """Run the diagnostic build only after clean measurements are complete."""
     source = out / "tl_kernel.asc"
     worker = [str(Path(__file__).resolve()), "--debug-worker", str(source)]
-    dest, log = profile(out, env, "diagnostic", "InstrTimeline", worker)
+    if short:
+        worker.append("--short-trace")
+    dest, log = profile(out, env, "diagnostic", "InstrTimeline", worker, pipes=pipes)
     # Preserve timestamps for per-core MMAD/FIXP pairing. The top-WAIT
     # summary alone cannot establish instruction order or overlap.
     traces = [*dest.rglob("trace.json"), *dest.rglob("trace.json.gz")]
@@ -520,6 +597,7 @@ if __name__ == "__main__":
     modes.add_argument("--capture", type=Path, help="New or empty directory for profiles and summary.txt")
     modes.add_argument("--check-worker", type=Path, help=argparse.SUPPRESS)
     modes.add_argument("--debug-worker", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--short-trace", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--partial-worker", choices=DIAGNOSTICS, help=argparse.SUPPRESS)
     parser.add_argument("--repeats", type=int, default=3)
     comparisons = parser.add_mutually_exclusive_group()
@@ -527,11 +605,17 @@ if __name__ == "__main__":
     comparisons.add_argument("--r6", action="store_const", const=R6, dest="compare", help="Run E8, E16, E18, E17D and all E19 probes")
     comparisons.add_argument("--r7", action="store_true", help="Compare E8, E20A and E20B, then trace the fastest median")
     comparisons.add_argument("--r8", action="store_true", help="Compare E20A, E22 and E23, then trace the fastest median")
-    parser.add_argument("--instr", action="store_const", const="baseline", help="Trace the baseline separately (--r7 and --r8 trace the fastest)")
+    comparisons.add_argument("--r9", action="store_true", help="Compare E23, E24A, E24B and E20A, then collect E26 diagnostics")
+    parser.add_argument("--instr", action="store_const", const="baseline", help="Trace the baseline separately (--r7 through --r9 trace the fastest)")
     args = parser.parse_args()
     if args.r7 or args.r8:
         args.compare = R7 if args.r7 else R8
         args.instr = "fastest"
+    if args.r9:
+        args.compare = R9
+        args.instr = "focused"
+    if args.short_trace and not args.debug_worker:
+        parser.error("--short-trace is reserved for the debug worker")
     if args.compare is not None:
         args.compare = args.compare or DEFAULT_COMPARISON
         if args.compare[0] in DIAGNOSTICS:
@@ -539,7 +623,7 @@ if __name__ == "__main__":
         if len(set(args.compare)) != len(args.compare) or set(args.compare) - EXPERIMENTS.keys():
             parser.error("Use unique comparison names from " + ", ".join(EXPERIMENTS))
     if args.repeats < 1 or ((args.instr or args.compare) and not args.capture):
-        parser.error("Use positive --repeats and specify --capture for --instr, --compare, --r6, --r7 or --r8")
+        parser.error("Use positive --repeats and specify --capture for comparison and trace modes")
     if args.partial_worker:
         if args.capture or args.debug_worker:
             parser.error("A diagnostic worker cannot run a capture or debug worker")
@@ -547,7 +631,7 @@ if __name__ == "__main__":
     elif args.check_worker:
         check_worker(args.check_worker)
     elif args.debug_worker:
-        debug_worker(args.debug_worker)
+        debug_worker(args.debug_worker, short=args.short_trace)
     elif args.capture:
         capture(args.capture.resolve(), args.repeats, args.instr, args.compare)
     else:

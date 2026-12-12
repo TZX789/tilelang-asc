@@ -6,5 +6,6 @@
 *.jpeg binary
 *.png binary
 *.gif binary
+trace.json.gz binary
 
 *.h linguist-language=C++

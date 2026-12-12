@@ -16,6 +16,7 @@ ROWMAX_LARGE_FIRST=1 or ROWMAX_LARGE_LAST=1 puts four 160-row strips at
 the start or end of the grid. The other 24 strips each own 144 rows.
 With ROWMAX_LARGE_FIRST=1, ROWMAX_SPECIALIZE=1 selects a separate N loop
 per strip size and ROWMAX_L0B4=1 uses four K64 L0B slots.
+ROWMAX_B_GROUPS=4 or 16 staggers the first B tile on the E23 schedule.
 
 Optional f16 epilogue (ROWMAX_F16=1) splits the strip's L0C into two M sub-tiles
 so each AIV can drain its own zero-origin L0C tile and convert fp32 -> fp16
@@ -58,7 +59,7 @@ def _strip_geometry():
     return block_m, block_n, mad_n, num_m_tiles
 
 
-def build_strip(config, *, target=None, diagnostic=None, fixp_rows=None, replay=False):
+def build_strip(config, *, target=None, diagnostic=None, fixp_rows=None, replay=False, short_trace=False):
     """Build the row-max kernel. Partial outputs and custom row counts are reserved for probe_mfu.py."""
     import tilelang
     import tilelang.ascend.language as T
@@ -71,6 +72,13 @@ def build_strip(config, *, target=None, diagnostic=None, fixp_rows=None, replay=
     mixed_rows = large_first or large_last
     specialize = os.environ.get("ROWMAX_SPECIALIZE") == "1"
     l0b4 = os.environ.get("ROWMAX_L0B4") == "1"
+    b_groups = _int_env("ROWMAX_B_GROUPS", 1)
+    if b_groups not in (1, 4, 16):
+        raise ValueError("ROWMAX_B_GROUPS must be 1, 4 or 16")
+    if b_groups != 1 and not l0b4:
+        raise ValueError("Staggered B loads require ROWMAX_L0B4=1")
+    if short_trace and not large_first:
+        raise ValueError("Short traces require the 160/144 row partition")
     if (specialize or l0b4) and not large_first:
         raise ValueError("R8 variants require ROWMAX_LARGE_FIRST=1")
     if sum((large_first, large_last, split_tail, fixp_rows is not None)) > 1:
@@ -324,15 +332,22 @@ def build_strip(config, *, target=None, diagnostic=None, fixp_rows=None, replay=
         def _use_large(block_idx, m_idx):
             return _is_full(block_idx, m_idx) if large is None else large
 
+        def _b_start(block_idx, n_tile):
+            # Only rotate GM reads. Pipeline slots and credits follow iteration order.
+            if b_groups == 1:
+                return n_tile * block_n
+            offset = (block_idx % b_groups) * (num_n_tiles // b_groups)
+            return ((n_tile + offset) % num_n_tiles) * block_n
+
         @T.macro
         def _sweep(gm_a, gm_b, l1a, l1b, l0a, l0b, l0c, epilogue_ub, max_ub, block_idx, sid, m_idx, actual_m):
             for n_tile in T.Pipelined(
-                num_n_tiles,
+                4 if short_trace else num_n_tiles,
                 num_stages=pipe_stages,
                 annotations={"enable_offset": True} if replay else {"enable_offset": True, "multi_buffer_eligible": [l0c]},
             ):
-                n_idx = n_tile * block_n
-                actual_n = T.min(N - n_idx, block_n)
+                n_idx = _b_start(block_idx, n_tile)
+                actual_n = block_n if b_groups != 1 else T.min(N - n_idx, block_n)
                 if not replay:
                     with T.Task():
                         if not hoist_a:
