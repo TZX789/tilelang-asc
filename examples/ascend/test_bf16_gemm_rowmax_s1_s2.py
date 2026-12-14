@@ -2,9 +2,11 @@
 
     python examples/ascend/test_bf16_gemm_rowmax_s1_s2.py --msprof-op
     python examples/ascend/test_bf16_gemm_rowmax_s1_s2.py --case S4 --msprof-op
+    python examples/ascend/test_bf16_gemm_rowmax_s1_s2.py --case S5 --msprof-op
 
 The default compares S1 and S2 at equal GEMM work on 28 Cube cores.
 S4 doubles S2's N to 80 B tiles per block while keeping one wave of blocks.
+S5 doubles S4's M to two waves of 28 blocks with the same 80 B tiles per block.
 """
 
 import argparse
@@ -62,7 +64,12 @@ class Shape(NamedTuple):
         return f"{us:.4f} us | {tflops:.2f} TFLOPS | MFU {mfu:.2%} | {gbps:.2f} GB/s | BWU {bwu:.2%}"
 
 
-CASES = {"S1": Shape(14336, 5120), "S2": Shape(7168, 10240), "S4": Shape(7168, 20480)}
+CASES = {
+    "S1": Shape(14336, 5120),
+    "S2": Shape(7168, 10240),
+    "S4": Shape(7168, 20480),
+    "S5": Shape(14336, 20480),
+}
 
 
 def rowmax_program(shape):
@@ -184,7 +191,7 @@ def verify(shape, kernel, device):
     b = torch.randn(n, K, generator=gen).bfloat16()
     check(a, b, reference(a, b), 1e-2)
 
-    # Unique negative maxima up to the largest finite FP16 value in S1.
+    # Unique negative maxima up to the largest finite FP16 value in S1 and S5.
     # The extra quarter step in the dot product rounds away at the FIXP cast.
     rows, lanes = torch.arange(m), torch.arange(64)
     scale = 2.0 ** (rows // 1024 - 8)
@@ -296,6 +303,7 @@ def test_shape_and_metrics():
         "S1": (56, 20, 18_790_481_920, 5_009_408),
         "S2": (28, 40, 18_790_481_920, 4_470_784),
         "S4": (28, 80, 37_580_963_840, 7_092_224),
+        "S5": (56, 80, 75_161_927_680, 8_941_568),
     }
     for name, (blocks, tiles, flops, gm_bytes) in expected.items():
         shape = CASES[name]
