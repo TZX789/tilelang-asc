@@ -1,0 +1,23 @@
+BF16 NT GEMM + FP16 row-max 7168x5120x128 | 20 N tiles | unit flag 3
+Full-device MFU uses 28 Cubes at 378.4704 TFLOPS | 90% MFU at 27.5825 us | BWU uses 3160064 useful GM bytes and 1600 GB/s
+E48 resident A256 | 28 blocks | full-device MFU ceiling 100%
+E48 passed integer, Gaussian and negative FP16 tile-boundary checks
+C256 alternating 2 x A256 | 14 blocks | full-device MFU ceiling 50%
+C256 passed integer, Gaussian and negative FP16 tile-boundary checks
+C128 alternating 2 x A128 | 28 blocks | full-device MFU ceiling 100%
+C128 passed integer, Gaussian and negative FP16 tile-boundary checks
+3 samples per variant, 3 warmups each, 256 MiB L2 flush
+E48 sample 1 | 29.4150 us | 319.40 TFLOPS | MFU 84.39% | 107.43 GB/s | BWU 6.71% | block/mix 28/56 | current/rated MHz 1650/1650
+C256 sample 1 | 58.8500 us | 159.65 TFLOPS | MFU 42.18% | 53.70 GB/s | BWU 3.36% | block/mix 14/28 | current/rated MHz 1650/1650
+C128 sample 1 | 32.2500 us | 291.33 TFLOPS | MFU 76.97% | 97.99 GB/s | BWU 6.12% | block/mix 28/56 | current/rated MHz 1650/1650
+C256 sample 2 | 58.8730 us | 159.58 TFLOPS | MFU 42.17% | 53.68 GB/s | BWU 3.35% | block/mix 14/28 | current/rated MHz 1650/1650
+C128 sample 2 | 32.3670 us | 290.27 TFLOPS | MFU 76.70% | 97.63 GB/s | BWU 6.10% | block/mix 28/56 | current/rated MHz 1650/1650
+E48 sample 2 | 29.5560 us | 317.88 TFLOPS | MFU 83.99% | 106.92 GB/s | BWU 6.68% | block/mix 28/56 | current/rated MHz 1650/1650
+C128 sample 3 | 32.2360 us | 291.45 TFLOPS | MFU 77.01% | 98.03 GB/s | BWU 6.13% | block/mix 28/56 | current/rated MHz 1650/1650
+E48 sample 3 | 29.5440 us | 318.01 TFLOPS | MFU 84.02% | 106.96 GB/s | BWU 6.69% | block/mix 28/56 | current/rated MHz 1650/1650
+C256 sample 3 | 58.7830 us | 159.83 TFLOPS | MFU 42.23% | 53.76 GB/s | BWU 3.36% | block/mix 14/28 | current/rated MHz 1650/1650
+E48 median | 29.5440 us | 318.01 TFLOPS | MFU 84.02% | 106.96 GB/s | BWU 6.69% | 90% MFU target missed | utilization relative to 28 active Cubes 84.02%
+C256 median | 58.8500 us | 159.65 TFLOPS | MFU 42.18% | 53.70 GB/s | BWU 3.36% | 90% MFU target missed | utilization relative to 14 active Cubes 84.36%
+C256 vs E48 | 0.502x throughput | -41.84 MFU percentage points
+C128 median | 32.2500 us | 291.33 TFLOPS | MFU 76.97% | 97.99 GB/s | BWU 6.12% | 90% MFU target missed | utilization relative to 28 active Cubes 76.97%
+C128 vs E48 | 0.916x throughput | -7.05 MFU percentage points
