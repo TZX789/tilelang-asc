@@ -2,7 +2,7 @@
 
     python examples/ascend/test_bf16_gemm_rowmax_persistent_m.py --msprof-op
 
-P0 is the S1 benchmark with E48's original 56 blocks. P1-P3 assign blocks b and
+P0 uses the E48 schedule with 56 independent blocks. P1-P3 assign blocks b and
 b+28 to the same Cube and its two AIVs. Each output row still reduces all of N.
 """
 
@@ -23,7 +23,7 @@ else:
     import test_bf16_gemm_rowmax_s1_s2 as bench
 
 
-SHAPE = bench.CASES["S1"]
+SHAPE = bench.Shape(14336, 10240)
 M, N = SHAPE
 K = bench.K
 BLOCK_M, BLOCK_N = 256, 256
@@ -34,10 +34,10 @@ STRIDE = CUBES * BLOCK_M
 CASES = {
     "P0": "E48, two waves of independent blocks",
     "P1": "two sequential M tiles per block",
-    "P2": "one 40-step loop, prefetch A1 and replace L0A after the final A0 MMAD",
-    "P3": "one 40-step loop, prefetch A1 and replace each L0A half after its last use",
+    "P2": f"one {2 * TILES}-step loop, prefetch A1 and replace L0A after the final A0 MMAD",
+    "P3": f"one {2 * TILES}-step loop, prefetch A1 and replace each L0A half after its last use",
 }
-DEFAULT_OUT = bench.RUNS / "mfu90-persistent-m-14336x5120x128"
+DEFAULT_OUT = bench.RUNS / f"mfu90-persistent-m-{M}x{N}x{K}"
 
 
 def persistent_program(name):
@@ -251,9 +251,9 @@ def transition_inputs():
 
 
 def test_persistent_schedule():
-    assert (M, N, K) == (14336, 5120, 128)
+    assert (M, N, K) == (14336, 10240, 128)
     assert M == 2 * STRIDE and N == TILES * BLOCK_N and CUBES % 4 == 0
-    assert SHAPE.flops == 18_790_481_920 and SHAPE.gm_bytes == 5_009_408
+    assert SHAPE.flops == 37_580_963_840 and SHAPE.gm_bytes == 6_320_128
     assert abs(SHAPE.metrics(SHAPE.target_us)[1] - bench.TARGET_MFU) < 1e-10
     for block in range(CUBES):
         offset = block % 4 * (TILES // 4)
