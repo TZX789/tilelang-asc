@@ -1,9 +1,10 @@
-"""Compare doubling M (S1) and doubling N (S2) with the fixed E48 schedule.
+"""Test BF16 GEMM row-max scaling with the fixed E48 schedule.
 
     python examples/ascend/test_bf16_gemm_rowmax_s1_s2.py --msprof-op
+    python examples/ascend/test_bf16_gemm_rowmax_s1_s2.py --case S4 --msprof-op
 
-Both cases do the same useful GEMM work on 28 Cube cores. S1 launches two
-waves of row blocks. S2 keeps A resident for twice as many B tiles.
+The default compares S1 and S2 at equal GEMM work on 28 Cube cores.
+S4 doubles S2's N to 80 B tiles per block while keeping one wave of blocks.
 """
 
 import argparse
@@ -29,7 +30,7 @@ MAD_M, MAD_N = 128, 128
 PEAK_TFLOPS = CUBES * 8192 * float(os.getenv("DEEPGEMM_AIC_CLOCK_MHZ", "1650")) / 1e6
 PEAK_GBPS = float(os.getenv("DEEPGEMM_PEAK_BW_GBPS", "1600"))
 TARGET_MFU = 0.90
-DEFAULT_OUT = ROOT / ".workspace/bf16-rowmax-128/runs/mfu90-s1-s2"
+RUNS = ROOT / ".workspace/bf16-rowmax-128/runs"
 
 
 class Shape(NamedTuple):
@@ -61,7 +62,7 @@ class Shape(NamedTuple):
         return f"{us:.4f} us | {tflops:.2f} TFLOPS | MFU {mfu:.2%} | {gbps:.2f} GB/s | BWU {bwu:.2%}"
 
 
-CASES = {"S1": Shape(14336, 5120), "S2": Shape(7168, 10240)}
+CASES = {"S1": Shape(14336, 5120), "S2": Shape(7168, 10240), "S4": Shape(7168, 20480)}
 
 
 def rowmax_program(shape):
@@ -194,8 +195,8 @@ def verify(shape, kernel, device):
     expected = -((1024 + rows % 1024) * scale).half()
     assert expected.isfinite().all() and expected.unique().numel() == m
 
-    # Each pass selects 64 winning columns. S2 needs two passes per edge
-    # to exercise the first and last column of every one of its 80 N128 tiles.
+    # Each pass selects 64 winning columns. Cover both edges of every N128
+    # tile, including the final partial group of 64 tiles.
     tiles = n // MAD_N
     for start in range(0, tiles, len(lanes)):
         for edge in (0, MAD_N - 1):
@@ -248,7 +249,7 @@ def capture(args, name, sample):
     if "kernel" not in op["Op Name"] or dims not in {(blocks, 2 * blocks), (CUBES, 2 * CUBES)}:
         raise RuntimeError(f"Unexpected profiled task {op}")
 
-    # Preserve per-block records even if S1 reports both waves on the same core IDs.
+    # Preserve per-block records even if both waves use the same core IDs.
     cores = read_csv(folder, "PipeUtilization.csv")
     units = {"cube0", "vector0", "vector1"}
     if any(sum(r["sub_block_id"] == unit for r in cores) not in {CUBES, blocks} for unit in units):
@@ -257,12 +258,12 @@ def capture(args, name, sample):
 
 
 def profile(args, log):
-    durations = {name: [] for name in CASES}
+    durations = {name: [] for name in args.cases}
     with (args.out / "per_core.csv").open("x", newline="") as stream:
         writer = None
         for sample in range(1, args.repeat + 1):
             # Alternate the order to balance first-launch and clock drift effects.
-            for name in (CASES if sample % 2 else reversed(CASES)):
+            for name in (args.cases if sample % 2 else reversed(args.cases)):
                 op, cores = capture(args, name, sample)
                 us = float(op["Task Duration(us)"])
                 log(
@@ -284,16 +285,22 @@ def profile(args, log):
         gap = us - shape.target_us
         status = "met" if gap <= 0 else f"missed by {gap:.4f} us"
         log(f"{name} median | {shape.report(us)} | {TARGET_MFU:.0%} MFU target {status}")
-    delta = CASES["S2"].metrics(medians["S2"])[1] - CASES["S1"].metrics(medians["S1"])[1]
-    log(f"S2 minus S1 | {medians['S2'] - medians['S1']:+.4f} us | {100 * delta:+.2f} MFU percentage points")
+    if "S1" in medians and "S2" in medians:
+        delta = CASES["S2"].metrics(medians["S2"])[1] - CASES["S1"].metrics(medians["S1"])[1]
+        log(f"S2 minus S1 | {medians['S2'] - medians['S1']:+.4f} us | {100 * delta:+.2f} MFU percentage points")
 
 
 def test_shape_and_metrics():
-    """CPU-only checks for equal useful work, physical peak and tile coverage."""
-    for name, (blocks, tiles, gm_bytes) in {"S1": (56, 20, 5_009_408), "S2": (28, 40, 4_470_784)}.items():
+    """CPU-only checks for useful work, physical peak and tile coverage."""
+    expected = {
+        "S1": (56, 20, 18_790_481_920, 5_009_408),
+        "S2": (28, 40, 18_790_481_920, 4_470_784),
+        "S4": (28, 80, 37_580_963_840, 7_092_224),
+    }
+    for name, (blocks, tiles, flops, gm_bytes) in expected.items():
         shape = CASES[name]
         assert shape.m == blocks * BLOCK_M and shape.n == tiles * BLOCK_N
-        assert blocks % CUBES == 0 and shape.flops == 18_790_481_920
+        assert blocks % CUBES == 0 and shape.flops == flops
         assert shape.gm_bytes == gm_bytes
         for block in range(blocks):
             offset = (block % 4) * (tiles // 4)
@@ -308,11 +315,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--msprof-op", action="store_true", help="Measure MFU and BWU after verification (default)")
-    modes.add_argument("--check-only", action="store_true", help="Verify both kernels without profiling")
+    modes.add_argument("--check-only", action="store_true", help="Verify selected kernels without profiling")
     modes.add_argument("--worker", choices=CASES, help=argparse.SUPPRESS)
+    parser.add_argument("--case", choices=CASES, help="Run one shape (default compares S1 and S2)")
     parser.add_argument("--repeat", type=int, default=4, help="Independent samples per shape (default 4)")
     parser.add_argument("--warmup", type=int, default=3)
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="Empty directory for reports and generated sources")
+    parser.add_argument("--out", type=Path, help="Empty directory for reports and generated sources")
     args = parser.parse_args()
     if args.repeat < 1 or args.warmup < 0:
         parser.error("--repeat must be positive and --warmup must be nonnegative")
@@ -328,7 +336,8 @@ def main():
         return
     if not args.check_only and shutil.which("msprof") is None:
         parser.error("msprof is missing from PATH. Use --check-only for correctness checks alone.")
-    args.out = args.out.resolve()
+    args.cases = (args.case,) if args.case else ("S1", "S2")
+    args.out = (args.out or RUNS / ("mfu90-" + "-".join(args.cases).lower())).resolve()
     args.out.mkdir(parents=True, exist_ok=True)
     if any(args.out.iterdir()):
         parser.error(f"Preserving existing results in {args.out}. Choose an empty --out directory.")
@@ -341,7 +350,8 @@ def main():
         log("E48 BF16 GEMM + FP16 row-max | 28 Cube, 56 Vector | BLOCK 256x256x128 | MAD 128x128x128")
         log(f"Nominal {PEAK_TFLOPS:.4f} TFLOPS, {PEAK_GBPS:g} GB/s | BWU counts useful GM bytes")
         try:
-            for name, shape in CASES.items():
+            for name in args.cases:
+                shape = CASES[name]
                 log(
                     f"{name} {shape.m}x{shape.n}x{K} | {shape.m // BLOCK_M} blocks, {shape.n // BLOCK_N} N tiles | "
                     f"{shape.gm_bytes} GM bytes | {TARGET_MFU:.0%} MFU at {shape.target_us:.4f} us"
