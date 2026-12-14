@@ -3,7 +3,8 @@
     python examples/ascend/test_bf16_gemm_rowmax_7168x5120x128.py --msprof-op
 
 The benchmark checks correctness before profiling independent, L2-flushed
-kernel launches. BWU counts useful input and output bytes once per launch.
+kernel launches. The MFU target applies to the median device task duration.
+BWU counts useful input and output bytes once per launch.
 """
 
 from __future__ import annotations
@@ -33,8 +34,9 @@ FLOPS = 2 * M * N * K
 GM_BYTES = 2 * (M * K + N * K + M)
 PEAK_TFLOPS = BLOCKS * 8192 * float(os.getenv("DEEPGEMM_AIC_CLOCK_MHZ", "1650")) / 1e6
 PEAK_GBPS = float(os.getenv("DEEPGEMM_PEAK_BW_GBPS", "1600"))
-TARGET_US = FLOPS / (0.80 * PEAK_TFLOPS * 1e6)
-DEFAULT_OUT = ROOT / ".workspace/bf16-rowmax-128/runs/mfu80-7168x5120x128"
+TARGET_MFU = 0.90
+TARGET_US = FLOPS / (TARGET_MFU * PEAK_TFLOPS * 1e6)
+DEFAULT_OUT = ROOT / ".workspace/bf16-rowmax-128/runs" / f"mfu{TARGET_MFU * 100:.0f}-{M}x{N}x{K}"
 
 
 def rowmax_program():
@@ -178,6 +180,14 @@ def report(us):
     return f"{us:.4f} us | {tflops:.2f} TFLOPS | MFU {mfu:.2%} | {gbps:.2f} GB/s | BWU {bwu:.2%}"
 
 
+def target_report(us):
+    goal = f"{TARGET_MFU:.0%} MFU target"
+    if us <= TARGET_US:
+        return f"{goal} met | {TARGET_US - us:.4f} us under budget"
+    gap = us - TARGET_US
+    return f"{goal} missed | reduce median latency by {gap:.4f} us ({gap / us:.2%})"
+
+
 def run_worker(kernel, device, warmup):
     """Only the final matching kernel is captured by msprof."""
     a, b = (t.to(device) for t in integer_inputs())
@@ -236,7 +246,9 @@ def profile(args, log):
             for row in cores:
                 writer.writerow({"sample": sample + 1, "task_us": us, **row})
             stream.flush()
-    log(f"Median   | {report(median(durations))}")
+    median_us = median(durations)
+    log(f"Median   | {report(median_us)}")
+    log(target_report(median_us))
 
 
 def test_shape_and_metrics():
@@ -248,8 +260,10 @@ def test_shape_and_metrics():
     assert 2 * BLOCK_M * MAD_N * 4 == 256 * 1024
     assert FLOPS == 9_395_240_960 and GM_BYTES == 3_160_064
     tflops, mfu, gbps, bwu = metrics(TARGET_US)
-    assert math.isclose(mfu, 0.8) and math.isclose(tflops, 0.8 * PEAK_TFLOPS)
+    assert math.isclose(mfu, TARGET_MFU) and math.isclose(tflops, TARGET_MFU * PEAK_TFLOPS)
     assert math.isclose(gbps, 3160.064 / TARGET_US) and math.isclose(bwu, gbps / PEAK_GBPS)
+    assert "target met" in target_report(TARGET_US)
+    assert "target missed" in target_report(TARGET_US * 1.01)
 
 
 def main():
@@ -286,7 +300,10 @@ def main():
             print(message, file=summary, flush=True)
 
         log(f"BF16 GEMM + FP16 row-max {M}x{N}x{K} | 28 Cube, 56 Vector | BLOCK 256x256x128 | MAD 128x128x128")
-        log(f"Nominal {PEAK_TFLOPS:.4f} TFLOPS, {PEAK_GBPS:g} GB/s | {GM_BYTES} useful GM bytes | 80% MFU at {TARGET_US:.4f} us")
+        log(
+            f"Nominal {PEAK_TFLOPS:.4f} TFLOPS, {PEAK_GBPS:g} GB/s | {GM_BYTES} useful GM bytes | "
+            f"{TARGET_MFU:.0%} MFU at {TARGET_US:.4f} us"
+        )
         try:
             kernel = build_rowmax()
             (args.out / "kernel.asc").write_text(kernel.get_kernel_source())
