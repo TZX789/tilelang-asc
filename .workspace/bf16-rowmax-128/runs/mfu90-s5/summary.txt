@@ -1,0 +1,10 @@
+E48 BF16 GEMM + FP16 row-max | 28 Cube, 56 Vector | BLOCK 256x256x128 | MAD 128x128x128
+Nominal 378.4704 TFLOPS, 1600 GB/s | BWU counts useful GM bytes
+S5 14336x20480x128 | 56 blocks, 80 N tiles | 8941568 GM bytes | 90% MFU at 220.6599 us
+S5 integer, Gaussian and negative FP16 tile-boundary checks passed
+4 samples per shape, 3 warmups each, 256 MiB L2 flush
+S5 sample 1 | 206.5980 us | 363.81 TFLOPS | MFU 96.13% | 43.28 GB/s | BWU 2.71% | block/mix 56/112 | current/rated MHz 1650/1650
+S5 sample 2 | 206.7440 us | 363.55 TFLOPS | MFU 96.06% | 43.25 GB/s | BWU 2.70% | block/mix 56/112 | current/rated MHz 1650/1650
+S5 sample 3 | 206.8640 us | 363.34 TFLOPS | MFU 96.00% | 43.22 GB/s | BWU 2.70% | block/mix 56/112 | current/rated MHz 1650/1650
+S5 sample 4 | 206.9030 us | 363.27 TFLOPS | MFU 95.98% | 43.22 GB/s | BWU 2.70% | block/mix 56/112 | current/rated MHz 1650/1650
+S5 median | 206.8040 us | 363.45 TFLOPS | MFU 96.03% | 43.24 GB/s | BWU 2.70% | 90% MFU target met
