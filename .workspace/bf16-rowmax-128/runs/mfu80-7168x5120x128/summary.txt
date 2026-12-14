@@ -1,0 +1,8 @@
+BF16 GEMM + FP16 row-max 7168x5120x128 | 28 Cube, 56 Vector | BLOCK 256x256x128 | MAD 128x128x128
+Nominal 378.4704 TFLOPS, 1600 GB/s | 3160064 useful GM bytes | 80% MFU at 31.0303 us
+Integer, Gaussian and negative FP16 tile-boundary checks passed
+3 samples, 3 warmups each, 256 MiB L2 flush
+Sample 1 | 29.5260 us | 318.20 TFLOPS | MFU 84.08% | 107.03 GB/s | BWU 6.69% | current/rated MHz 1650/1650
+Sample 2 | 29.4310 us | 319.23 TFLOPS | MFU 84.35% | 107.37 GB/s | BWU 6.71% | current/rated MHz 1650/1650
+Sample 3 | 29.4040 us | 319.52 TFLOPS | MFU 84.42% | 107.47 GB/s | BWU 6.72% | current/rated MHz 1650/1650
+Median   | 29.4310 us | 319.23 TFLOPS | MFU 84.35% | 107.37 GB/s | BWU 6.71%
