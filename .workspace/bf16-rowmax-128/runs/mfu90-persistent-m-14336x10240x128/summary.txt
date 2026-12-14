@@ -1,0 +1,35 @@
+BF16 NT GEMM + FP16 row-max 14336x10240x128 | 28 Cubes | MAD 128x128x128 | unit flag 3
+Nominal 378.4704 TFLOPS | 90% MFU at 110.3300 us | BWU uses 6320128 useful GM bytes and 1600 GB/s
+P0 E48, two waves of independent blocks
+P0 passed integer, Gaussian, negative FP16 and M-transition checks
+P1 two sequential M tiles per block
+P1 passed integer, Gaussian, negative FP16 and M-transition checks
+P2 one 80-step loop, prefetch A1 and replace L0A after the final A0 MMAD
+P2 passed integer, Gaussian, negative FP16 and M-transition checks
+P3 one 80-step loop, prefetch A1 and replace each L0A half after its last use
+P3 passed integer, Gaussian, negative FP16 and M-transition checks
+4 samples per variant, 3 warmups each, 256 MiB L2 flush
+P0 sample 1 | 107.2840 us | 350.29 TFLOPS | MFU 92.56% | 58.91 GB/s | BWU 3.68% | block/mix 56/112 | current/rated MHz 1650/1650
+P1 sample 1 | 105.8110 us | 355.17 TFLOPS | MFU 93.84% | 59.73 GB/s | BWU 3.73% | block/mix 28/56 | current/rated MHz 1650/1650
+P2 sample 1 | 104.4760 us | 359.71 TFLOPS | MFU 95.04% | 60.49 GB/s | BWU 3.78% | block/mix 28/56 | current/rated MHz 1650/1650
+P3 sample 1 | 104.2860 us | 360.36 TFLOPS | MFU 95.22% | 60.60 GB/s | BWU 3.79% | block/mix 28/56 | current/rated MHz 1650/1650
+P1 sample 2 | 106.0570 us | 354.35 TFLOPS | MFU 93.63% | 59.59 GB/s | BWU 3.72% | block/mix 28/56 | current/rated MHz 1650/1650
+P2 sample 2 | 104.3950 us | 359.99 TFLOPS | MFU 95.12% | 60.54 GB/s | BWU 3.78% | block/mix 28/56 | current/rated MHz 1650/1650
+P3 sample 2 | 104.4400 us | 359.83 TFLOPS | MFU 95.08% | 60.51 GB/s | BWU 3.78% | block/mix 28/56 | current/rated MHz 1650/1650
+P0 sample 2 | 107.2900 us | 350.27 TFLOPS | MFU 92.55% | 58.91 GB/s | BWU 3.68% | block/mix 56/112 | current/rated MHz 1650/1650
+P2 sample 3 | 104.3480 us | 360.15 TFLOPS | MFU 95.16% | 60.57 GB/s | BWU 3.79% | block/mix 28/56 | current/rated MHz 1650/1650
+P3 sample 3 | 104.1500 us | 360.83 TFLOPS | MFU 95.34% | 60.68 GB/s | BWU 3.79% | block/mix 28/56 | current/rated MHz 1650/1650
+P0 sample 3 | 108.1380 us | 347.53 TFLOPS | MFU 91.82% | 58.45 GB/s | BWU 3.65% | block/mix 56/112 | current/rated MHz 1650/1650
+P1 sample 3 | 105.8290 us | 355.11 TFLOPS | MFU 93.83% | 59.72 GB/s | BWU 3.73% | block/mix 28/56 | current/rated MHz 1650/1650
+P3 sample 4 | 104.5390 us | 359.49 TFLOPS | MFU 94.99% | 60.46 GB/s | BWU 3.78% | block/mix 28/56 | current/rated MHz 1650/1650
+P0 sample 4 | 107.5000 us | 349.59 TFLOPS | MFU 92.37% | 58.79 GB/s | BWU 3.67% | block/mix 56/112 | current/rated MHz 1650/1650
+P1 sample 4 | 105.8520 us | 355.03 TFLOPS | MFU 93.81% | 59.71 GB/s | BWU 3.73% | block/mix 28/56 | current/rated MHz 1650/1650
+P2 sample 4 | 104.3380 us | 360.18 TFLOPS | MFU 95.17% | 60.57 GB/s | BWU 3.79% | block/mix 28/56 | current/rated MHz 1650/1650
+P0 median | 107.3950 us | 349.93 TFLOPS | MFU 92.46% | 58.85 GB/s | BWU 3.68% | 90% MFU target met
+P1 median | 105.8405 us | 355.07 TFLOPS | MFU 93.82% | 59.71 GB/s | BWU 3.73% | 90% MFU target met
+P1 vs P0 | 1.015x throughput | +1.36 MFU percentage points
+P2 median | 104.3715 us | 360.07 TFLOPS | MFU 95.14% | 60.55 GB/s | BWU 3.78% | 90% MFU target met
+P2 vs P0 | 1.029x throughput | +2.68 MFU percentage points
+P3 median | 104.3630 us | 360.10 TFLOPS | MFU 95.15% | 60.56 GB/s | BWU 3.78% | 90% MFU target met
+P3 vs P0 | 1.029x throughput | +2.69 MFU percentage points
+P3 minus P2 median latency | -0.0085 us
