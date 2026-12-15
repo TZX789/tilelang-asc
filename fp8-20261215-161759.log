@@ -1,0 +1,693 @@
+grep: write error: Broken pipe
+============================= test session starts ==============================
+platform linux -- Python 3.12.14, pytest-9.1.1, pluggy-1.6.0 -- /usr/local/python3.12.14/bin/python
+cachedir: .pytest_cache
+rootdir: /home/x00933219/tilelang-tzx/tilelang-asc/examples
+configfile: pytest.ini
+plugins: durations-1.9.0, xdist-3.8.0, timeout-2.5.0, platformdirs-4.12.4, anyio-4.15.1
+collecting ... grep: write error: Broken pipe
+collected 3 items
+
+test_fp8_schedule.py::test_fp8_schedule[fp8-m1024-g1-ragged0] [16:18:12] /home/x00933219/tilelang-tzx/tilelang-asc/src/ascend/transform/auto_schedule.cc:702: Warning: Python Z3 scheduler failed with exception: Z3 scheduling failed: solver returned unsat, falling back to topological sort
+2026-12-15 16:18:10  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `kernel` with `out_idx=None`
+2026-12-15 16:18:15  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `kernel`
+[oracle] fp8-m1024-g1 exact unit + nonuniform scales and changed psums PASS
+PASSED
+test_fp8_schedule.py::test_fp8_schedule[fp8-m8k-g8-ragged1] [16:18:18] /home/x00933219/tilelang-tzx/tilelang-asc/src/ascend/transform/auto_schedule.cc:702: Warning: Python Z3 scheduler failed with exception: Z3 scheduling failed: solver returned unsat, falling back to topological sort
+2026-12-15 16:18:16  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `kernel` with `out_idx=None`
+2026-12-15 16:18:21  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `kernel`
+[oracle] fp8-m8k-g8 exact unit + nonuniform scales and changed psums PASS
+PASSED
+test_fp8_schedule.py::test_fp8_schedule[fp8-scale-reuse-ragged2] [16:18:36] /home/x00933219/tilelang-tzx/tilelang-asc/src/ascend/transform/auto_schedule.cc:702: Warning: Python Z3 scheduler failed with exception: Z3 scheduling failed: solver returned unsat, falling back to topological sort
+2026-12-15 16:18:22  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `main` with `out_idx=None`
+2026-12-15 16:18:27  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `main`
+2026-12-15 16:18:28  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `main` with `out_idx=None`
+2026-12-15 16:18:32  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `main`
+2026-12-15 16:18:32  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `kernel` with `out_idx=None`
+2026-12-15 16:18:43  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `kernel`
+[oracle] fp8-scale-reuse exact unit + nonuniform scales and changed psums PASS
+PASSED
+
+========================================== fixture duration top ==========================================
+total          name                                                      num med            max           
+0:00:00.000516 grand total                                                 7 0:00:00.000173 0:00:00.000318
+========================================= test call duration top =========================================
+total          name                                                      num med            max           
+0:00:35.240786 ascend/mgroupgemm/test_fp8_schedule.py::test_fp8_schedule   3 0:00:06.976120 0:00:21.985945
+0:00:35.240786 grand total                                                 3 0:00:06.976120 0:00:21.985945
+======================================== test setup duration top =========================================
+total          name                                                      num med            max           
+0:00:00.000831 grand total                                                 3 0:00:00.000300 0:00:00.000328
+======================================= test teardown duration top =======================================
+total          name                                                      num med            max           
+0:00:00.000458 grand total                                                 3 0:00:00.000119 0:00:00.000254
+============================== 3 passed in 39.39s ==============================
+============================= test session starts ==============================
+platform linux -- Python 3.12.14, pytest-9.1.1, pluggy-1.6.0 -- /usr/local/python3.12.14/bin/python
+cachedir: .pytest_cache
+rootdir: /home/x00933219/tilelang-tzx/tilelang-asc/examples
+configfile: pytest.ini
+plugins: durations-1.9.0, xdist-3.8.0, timeout-2.5.0, platformdirs-4.12.4, anyio-4.15.1
+collecting ... grep: write error: Broken pipe
+collected 6 items / 4 deselected / 2 selected
+
+test_mgroupgemm_baseline.py::test_mgroupgemm_perf_vs_grouped_matmul[mgbl_fp8-m8k-g8] [baseline-probe] 命中入口: torch.ops.npu.npu_grouped_matmul
+  schema args: ['x', 'weight', 'bias', 'scale', 'offset', 'antiquant_scale', 'antiquant_offset', 'per_token_scale', 'group_list', 'activation_input', 'activation_quant_scale', 'activation_quant_offset', 'split_item', 'group_type', 'group_list_type', 'act_type', 'tuning_config', 'output_dtype', 'x_dtype', 'weight_dtype', 'scale_dtype', 'per_token_scale_dtype']
+[baseline] mgbl_fp8-m8k-g8 torch.ops.npu.npu_grouped_matmul [w3(g,K,N) [fp8-3Dw+pc-scale]]: 分组对照 PASS
+  round 1/5: tilelang 153.983 us | ops 156.608 us
+  round 2/5: tilelang 153.981 us | ops 156.559 us
+  round 3/5: tilelang 153.973 us | ops 156.600 us
+  round 4/5: tilelang 154.102 us | ops 156.599 us
+  round 5/5: tilelang 153.937 us | ops 156.687 us
+[perf][tilelang] mgroupgemm_mgbl_fp8-m8k-g8: 153.981 us | 669.4 TFLOPS
+[perf][ops-transformer] mgroupgemm_mgbl_fp8-m8k-g8: 156.600 us | 658.2 TFLOPS (torch.ops.npu.npu_grouped_matmul)
+[perf][compare] mgroupgemm_mgbl_fp8-m8k-g8: ops/tilelang = 1.02x (tilelang faster)
+PASSED
+test_mgroupgemm_baseline.py::test_mgroupgemm_perf_vs_grouped_matmul[mgbl_fp8-m1024-g1] [baseline] mgbl_fp8-m1024-g1 torch.ops.npu.npu_grouped_matmul [w3(g,K,N) [fp8-3Dw+pc-scale]]: 分组对照 PASS
+  round 1/5: tilelang 27.762 us | ops 28.229 us
+  round 2/5: tilelang 27.772 us | ops 28.149 us
+  round 3/5: tilelang 27.767 us | ops 28.220 us
+  round 4/5: tilelang 27.708 us | ops 28.288 us
+  round 5/5: tilelang 27.830 us | ops 28.280 us
+[perf][tilelang] mgroupgemm_mgbl_fp8-m1024-g1: 27.767 us | 464.0 TFLOPS
+[perf][ops-transformer] mgroupgemm_mgbl_fp8-m1024-g1: 28.229 us | 456.4 TFLOPS (torch.ops.npu.npu_grouped_matmul)
+[perf][compare] mgroupgemm_mgbl_fp8-m1024-g1: ops/tilelang = 1.02x (tilelang faster)
+PASSED
+
+=============================== warnings summary ===============================
+../../../../../../../usr/local/python3.12.14/lib/python3.12/site-packages/torch/jit/_script.py:362: 14 warnings
+  /usr/local/python3.12.14/lib/python3.12/site-packages/torch/jit/_script.py:362: DeprecationWarning: `torch.jit.script_method` is deprecated. Please switch to `torch.compile` or `torch.export`.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================================================== fixture duration top ========================================================
+total          name                                                                                  num med            max           
+0:00:00.000461 grand total                                                                             4 0:00:00.000153 0:00:00.000231
+======================================================= test call duration top =======================================================
+total          name                                                                                  num med            max           
+0:00:15.345794 ascend/mgroupgemm/test_mgroupgemm_baseline.py::test_mgroupgemm_perf_vs_grouped_matmul   2 0:00:07.672897 0:00:08.541661
+0:00:15.345794 grand total                                                                             2 0:00:07.672897 0:00:08.541661
+====================================================== test setup duration top =======================================================
+total          name                                                                                  num med            max           
+0:00:00.000430 grand total                                                                             2 0:00:00.000215 0:00:00.000227
+===================================================== test teardown duration top =====================================================
+total          name                                                                                  num med            max           
+0:00:00.000137 grand total                                                                             2 0:00:00.000068 0:00:00.000085
+================ 2 passed, 4 deselected, 14 warnings in 19.59s =================
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+grep: write error: Broken pipe
+[env] Ascend950PR_9579 cores=28 torch=2.10.0+cpu torch_npu=2.10.0 tilelang=0.1.15+cpu.gitdf67443a origin=/usr/local/python3.12.14/lib/python3.12/site-packages/tilelang/__init__.py
+[baseline-probe] 命中入口: torch.ops.npu.npu_grouped_matmul
+  schema args: ['x', 'weight', 'bias', 'scale', 'offset', 'antiquant_scale', 'antiquant_offset', 'per_token_scale', 'group_list', 'activation_input', 'activation_quant_scale', 'activation_quant_offset', 'split_item', 'group_type', 'group_list_type', 'act_type', 'tuning_config', 'output_dtype', 'x_dtype', 'weight_dtype', 'scale_dtype', 'per_token_scale_dtype']
+[native] fp8-m1024-g1 torch.ops.npu.npu_grouped_matmul KN fp8-3Dw+pc-scale
+[native] fp8-m8k-g8 torch.ops.npu.npu_grouped_matmul KN fp8-3Dw+pc-scale
+2026-12-15 16:19:16  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `kernel` with `out_idx=None`
+[16:19:19] /home/x00933219/tilelang-tzx/tilelang-asc/src/ascend/transform/auto_schedule.cc:702: Warning: Python Z3 scheduler failed with exception: Z3 scheduling failed: solver returned unsat, falling back to topological sort
+2026-12-15 16:19:24  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `kernel`
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m1024-g1 original-1 31.750 us aic_mad=80.8% aic_scalar=12.0% aic_mte1=33.9% aic_mte2=72.6% aic_fixpipe=32.0% aiv_vec=2.4% aiv_mte2=2.0% aiv_mte3=6.6%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m1024-g1 original-2 31.686 us aic_mad=81.0% aic_scalar=12.0% aic_mte1=34.0% aic_mte2=72.4% aic_fixpipe=32.1% aiv_vec=2.3% aiv_mte2=2.0% aiv_mte3=6.6%
+[noise] fp8-m1024-g1 A/A delta=0.20%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m1024-g1 joint-pack-only 29.640 us aic_mad=80.8% aic_scalar=12.2% aic_mte1=33.9% aic_mte2=72.3% aic_fixpipe=32.0% aiv_vec=1.1% aiv_mte2=2.0% aiv_mte3=6.6%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m1024-g1 gemm-only-change 30.145 us aic_mad=78.9% aic_scalar=9.1% aic_mte1=50.4% aic_mte2=90.3% aic_fixpipe=53.2% aiv_vec=37.7% aiv_mte2=31.1% aiv_mte3=11.5%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m1024-g1 combined-wide 28.480 us aic_mad=84.8% aic_scalar=8.9% aic_mte1=35.4% aic_mte2=78.3% aic_fixpipe=36.8% aiv_vec=17.5% aiv_mte2=31.6% aiv_mte3=11.5%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m1024-g1 combined 28.058 us aic_mad=78.7% aic_scalar=9.1% aic_mte1=50.3% aic_mte2=90.3% aic_fixpipe=53.1% aiv_vec=17.4% aiv_mte2=30.9% aiv_mte3=11.4%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m1024-g1 ops 28.267 us aic_mad=70.3% aic_scalar=38.0% aic_mte1=23.5% aic_mte2=55.6% aic_fixpipe=42.5% aiv_vec=8.1% aiv_mte2=6.3% aiv_mte3=9.2%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m8k-g8 original-1 158.473 us aic_mad=95.8% aic_scalar=6.3% aic_mte1=40.4% aic_mte2=90.1% aic_fixpipe=38.0% aiv_vec=2.2% aiv_mte2=2.2% aiv_mte3=7.5%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m8k-g8 original-2 158.561 us aic_mad=95.8% aic_scalar=6.3% aic_mte1=40.4% aic_mte2=90.3% aic_fixpipe=38.0% aiv_vec=2.2% aiv_mte2=2.2% aiv_mte3=7.5%
+[noise] fp8-m8k-g8 A/A delta=0.06%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m8k-g8 joint-pack-only 155.324 us aic_mad=95.9% aic_scalar=6.3% aic_mte1=40.4% aic_mte2=90.1% aic_fixpipe=38.0% aiv_vec=1.1% aiv_mte2=2.8% aiv_mte3=7.7%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m8k-g8 gemm-only-change 157.398 us aic_mad=96.5% aic_scalar=5.8% aic_mte1=40.6% aic_mte2=91.5% aic_fixpipe=41.5% aiv_vec=45.5% aiv_mte2=46.0% aiv_mte3=15.4%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m8k-g8 combined 154.260 us aic_mad=96.5% aic_scalar=5.8% aic_mte1=40.6% aic_mte2=91.4% aic_fixpipe=41.5% aiv_vec=27.6% aiv_mte2=69.6% aiv_mte3=21.1%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m8k-g8 ops 156.793 us aic_mad=94.9% aic_scalar=31.9% aic_mte1=29.3% aic_mte2=72.4% aic_fixpipe=56.4% aiv_vec=10.2% aiv_mte2=4.4% aiv_mte3=11.6%
+grep: write error: Broken pipe
+[env] Ascend950PR_9579 cores=28 torch=2.10.0+cpu torch_npu=2.10.0 tilelang=0.1.15+cpu.gitdf67443a origin=/usr/local/python3.12.14/lib/python3.12/site-packages/tilelang/__init__.py
+[baseline-probe] 命中入口: torch.ops.npu.npu_grouped_matmul
+  schema args: ['x', 'weight', 'bias', 'scale', 'offset', 'antiquant_scale', 'antiquant_offset', 'per_token_scale', 'group_list', 'activation_input', 'activation_quant_scale', 'activation_quant_offset', 'split_item', 'group_type', 'group_list_type', 'act_type', 'tuning_config', 'output_dtype', 'x_dtype', 'weight_dtype', 'scale_dtype', 'per_token_scale_dtype']
+[native] fp8-m1024-g1 torch.ops.npu.npu_grouped_matmul KN fp8-3Dw+pc-scale
+[native] fp8-m8k-g8 torch.ops.npu.npu_grouped_matmul KN fp8-3Dw+pc-scale
+[2026-12-15 16:19:43] [WARNING] [754301] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:19:43] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:19:43] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:19:44] [INFO] [754589] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpk1xx8kwc/tmp2_13jbok/44c49407f708_754301_20261215161943639_ascend_pt
+|/-[2026-12-15 16:19:46] [INFO] [754598] profiler.py: CANN profiling data parsed in a total time of 0:00:02.016488
+\[2026-12-15 16:19:47] [INFO] [754589] profiler.py: All profiling data parsed in a total time of 0:00:03.088216
+[2026-12-15 16:19:48] [WARNING] [754301] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:19:48] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:19:48] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:19:49] [INFO] [754849] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpwg221a13/tmpxrt7r7bt/44c49407f708_754301_20261215161948423_ascend_pt
+|/-[2026-12-15 16:19:51] [INFO] [754858] profiler.py: CANN profiling data parsed in a total time of 0:00:02.016110
+\[2026-12-15 16:19:52] [INFO] [754849] profiler.py: All profiling data parsed in a total time of 0:00:03.064354
+[2026-12-15 16:19:53] [WARNING] [754301] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:19:53] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:19:53] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:19:53] [INFO] [755108] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpz1nyv7x_/tmp1mnice4l/44c49407f708_754301_20261215161953096_ascend_pt
+|/-[2026-12-15 16:19:55] [INFO] [755117] profiler.py: CANN profiling data parsed in a total time of 0:00:02.016399
+\[2026-12-15 16:19:56] [INFO] [755108] profiler.py: All profiling data parsed in a total time of 0:00:03.066872
+[2026-12-15 16:19:57] [WARNING] [754301] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:19:57] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:19:57] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:19:58] [INFO] [755367] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpibx5re68/tmpgkj98g5g/44c49407f708_754301_20261215161957786_ascend_pt
+|/-[2026-12-15 16:20:00] [INFO] [755376] profiler.py: CANN profiling data parsed in a total time of 0:00:02.020391
+\[2026-12-15 16:20:01] [INFO] [755367] profiler.py: All profiling data parsed in a total time of 0:00:03.102707
+[2026-12-15 16:20:02] [WARNING] [754301] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:20:02] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:20:02] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:20:03] [INFO] [755626] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpmulkoukr/tmpql402ssk/44c49407f708_754301_20261215162002477_ascend_pt
+|/-[2026-12-15 16:20:05] [INFO] [755635] profiler.py: CANN profiling data parsed in a total time of 0:00:02.022762
+\[2026-12-15 16:20:06] [INFO] [755626] profiler.py: All profiling data parsed in a total time of 0:00:03.087972
+[2026-12-15 16:20:07] [WARNING] [754301] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:20:07] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:20:07] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:20:07] [INFO] [755888] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmp8mx7dhzy/tmpc4mdkpxn/44c49407f708_754301_20261215162007162_ascend_pt
+|/-[2026-12-15 16:20:09] [INFO] [755897] profiler.py: CANN profiling data parsed in a total time of 0:00:02.016779
+\[2026-12-15 16:20:10] [INFO] [755888] profiler.py: All profiling data parsed in a total time of 0:00:03.079941
+[2026-12-15 16:20:11] [WARNING] [754301] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:20:11] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:20:11] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:20:12] [INFO] [756147] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpe2aq1s_j/tmppajce7rf/44c49407f708_754301_20261215162011849_ascend_pt
+|/-[2026-12-15 16:20:14] [INFO] [756156] profiler.py: CANN profiling data parsed in a total time of 0:00:02.024184
+\[2026-12-15 16:20:15] [INFO] [756147] profiler.py: All profiling data parsed in a total time of 0:00:03.094945
+[2026-12-15 16:20:16] [WARNING] [754301] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:20:16] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:20:16] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:20:17] [INFO] [756426] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpufbm82u0/tmppffvex3k/44c49407f708_754301_20261215162016527_ascend_pt
+|/-[2026-12-15 16:20:19] [INFO] [756435] profiler.py: CANN profiling data parsed in a total time of 0:00:02.015765
+\[2026-12-15 16:20:20] [INFO] [756426] profiler.py: All profiling data parsed in a total time of 0:00:03.084166
+[2026-12-15 16:20:21] [WARNING] [754301] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:20:21] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:20:21] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:20:21] [INFO] [756686] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmprvrx750d/tmp57qrw73t/44c49407f708_754301_20261215162021358_ascend_pt
+|/-[2026-12-15 16:20:24] [INFO] [756695] profiler.py: CANN profiling data parsed in a total time of 0:00:02.015303
+\[2026-12-15 16:20:25] [INFO] [756686] profiler.py: All profiling data parsed in a total time of 0:00:03.101985
+[2026-12-15 16:20:26] [WARNING] [754301] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:20:26] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:20:26] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:20:26] [INFO] [756949] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpvx43unqf/tmp9nijcol2/44c49407f708_754301_20261215162026048_ascend_pt
+|/-[2026-12-15 16:20:28] [INFO] [756958] profiler.py: CANN profiling data parsed in a total time of 0:00:02.022497
+\[2026-12-15 16:20:29] [INFO] [756949] profiler.py: All profiling data parsed in a total time of 0:00:03.113217
+[2026-12-15 16:20:30] [WARNING] [754301] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:20:30] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:20:30] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:20:31] [INFO] [757209] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpfuio7tbz/tmp17bp_te8/44c49407f708_754301_20261215162030734_ascend_pt
+|/-[2026-12-15 16:20:33] [INFO] [757218] profiler.py: CANN profiling data parsed in a total time of 0:00:02.018568
+\[2026-12-15 16:20:34] [INFO] [757209] profiler.py: All profiling data parsed in a total time of 0:00:03.125280
+[2026-12-15 16:20:35] [WARNING] [754301] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:20:35] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:20:35] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:20:36] [INFO] [757469] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmps4rtj4pu/tmp2hv9tqni/44c49407f708_754301_20261215162035419_ascend_pt
+|/-[2026-12-15 16:20:38] [INFO] [757478] profiler.py: CANN profiling data parsed in a total time of 0:00:02.016754
+\[2026-12-15 16:20:39] [INFO] [757469] profiler.py: All profiling data parsed in a total time of 0:00:03.111172
+[2026-12-15 16:20:40] [WARNING] [754301] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:20:40] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:20:40] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:20:40] [INFO] [757728] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpk6n0b13r/tmpv18z7pju/44c49407f708_754301_20261215162040109_ascend_pt
+|/-[2026-12-15 16:20:42] [INFO] [757737] profiler.py: CANN profiling data parsed in a total time of 0:00:02.021021
+\[2026-12-15 16:20:43] [INFO] [757728] profiler.py: All profiling data parsed in a total time of 0:00:03.112982
+[2026-12-15 16:20:44] [WARNING] [754301] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:20:44] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:20:44] [WARNING] [754301] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:20:45] [INFO] [757989] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmp18ngp3lx/tmp9g1juqih/44c49407f708_754301_20261215162044792_ascend_pt
+|/-[2026-12-15 16:20:47] [INFO] [757998] profiler.py: CANN profiling data parsed in a total time of 0:00:02.016570
+\[2026-12-15 16:20:48] [INFO] [757989] profiler.py: All profiling data parsed in a total time of 0:00:03.094023
+{
+  "cache_flushed": true,
+  "clocks_verified": false,
+  "generation": "5ccc8dc0bc8643308099f95d1304d18f",
+  "frozen_files": {
+    ".tilelang-harness/mgroupgemm-fp8/spec.json": "461bf63ad75add153f3d488b7b5526f2a769bf1da5855ed6249dcd13671e76a2",
+    ".tilelang-harness/mgroupgemm-fp8/bench.py": "18b5a9d12518570c59c57866c4fdba6fd775a0d94b5c1d7757f0aefb0c0bfe2c",
+    "examples/ascend/mgroupgemm/test_mgroupgemm.py": "02a7519bc41db05d6d6fa49a5f43d0b0c4448c38e1c013cedd7ce817838bce31",
+    "examples/ascend/mgroupgemm/test_mgroupgemm_baseline.py": "5ba4f2471e5af33e13b3e69e981362db06cbabdce39cd95e017e756ea2ff1c1b",
+    "examples/ascend/mgroupgemm/deepgemm/kernels/common.py": "7ee115c0e684bed80a323151d67fedd45376bff6a674cff8d7be630a8afd2546",
+    ".tilelang-harness/mgroupgemm-fp8/runtime/targets/ascend/adapter.py": "d7c2aca05e39b440a934f86127519e81c78924dea390195cac6b7cd30fc4ec22",
+    ".tilelang-harness/mgroupgemm-fp8/runtime/python/tilelang_harness/__main__.py": "307299fda7b77d22c64cb51430ec75e5f59d78e9c948786afb3b2544fe45e4b7",
+    ".tilelang-harness/mgroupgemm-fp8/runtime/python/tilelang_harness/cli.py": "a380c2d83ba7f344f45a8c0c4bacaed1d292bc5593743e909c0f79f61e2070d2",
+    ".tilelang-harness/mgroupgemm-fp8/runtime/python/tilelang_harness/__init__.py": "047ee47e9412d9da9882e65f33ec9232d69795118ac7485f93bf3ff8a4904c9c",
+    ".tilelang-harness/mgroupgemm-fp8/runtime/python/tilelang_harness/spi/registry.py": "76c03724fb92a3d63510bf95ab581f9713ceb0c0220b39ef9499462ab40461a4",
+    ".tilelang-harness/mgroupgemm-fp8/runtime/python/tilelang_harness/spi/protocols.py": "e3f4dd707eddf30f2e91df46ae461c578b4d06a870eb23c20273300341e2161c",
+    ".tilelang-harness/mgroupgemm-fp8/runtime/python/tilelang_harness/spi/manifest.py": "a633bc95610ef382412916fc714a97c092582160b8aeb9bb73ccde2ae7951d95",
+    ".tilelang-harness/mgroupgemm-fp8/runtime/python/tilelang_harness/spi/__init__.py": "c871c174af0d7982a2c3a935b7ddef4830e1037c19aa0f3f92434f211881dc74",
+    ".tilelang-harness/mgroupgemm-fp8/runtime/python/tilelang_harness/mcp/__main__.py": "3b129cb0a7050a7499f4607533539585078cc10de667e209c2bd26700dee48fc",
+    ".tilelang-harness/mgroupgemm-fp8/runtime/python/tilelang_harness/mcp/protocol.py": "ac71885dbe7fbf2f1bb93e6ad339903b5fa7b550380ef21aa6d3d51f5d42e9c4",
+    ".tilelang-harness/mgroupgemm-fp8/runtime/python/tilelang_harness/mcp/__init__.py": "45fb43b13cb2cba1d5c04b451dc5d839dd256530eaed2aa61b6f8df192d357d9",
+    ".tilelang-harness/mgroupgemm-fp8/runtime/python/tilelang_harness/mcp/tools.py": "9d26df64a00bbf34f5f19008469911098c948a19ccdcc89953860d11ce294385",
+    ".tilelang-harness/mgroupgemm-fp8/runtime/python/tilelang_harness/kb/local.py": "660b8027cfd84e3c41d62c61723b9b37867ee5415b0c20a98d26dc237849a9db",
+    ".tilelang-harness/mgroupgemm-fp8/runtime/python/tilelang_harness/kb/registry.py": "c3099de70f16bd231339335d43875d2c295e222e4b44dbb2a290b0f2e0b7c490",
+    ".tilelang-harness/mgroupgemm-fp8/runtime/python/tilelang_harness/kb/protocol.py": "025318b91b0717718edc9a3469560661083f6e27d0c6cc9c8d7582afa78a1f2d",
+    ".tilelang-harness/mgroupgemm-fp8/runtime/python/tilelang_harness/kb/__init__.py": "6839c6dbb02ab3b54ebd620a113c62f20f544791e65268fdf1bcaa5792bcbe41",
+    ".tilelang-harness/mgroupgemm-fp8/runtime/python/tilelang_harness/core/history.py": "1005d9667ca369bdf65d2210aac750916d1db6b177b2b376ca81d5a817edc2ee",
+    ".tilelang-harness/mgroupgemm-fp8/runtime/python/tilelang_harness/core/__init__.py": "048c2be8198394f9bfb91cc1d926dab5aeadce0411281b6c24d9818690c18f58",
+    ".tilelang-harness/mgroupgemm-fp8/runtime/python/tilelang_harness/core/operations.py": "2045606c69e40c81d13a360aafa866f1dbe74713da27143b3abf09bc3f09211c",
+    ".tilelang-harness/mgroupgemm-fp8/runtime/python/tilelang_harness/bench/__init__.py": "ac30809c4699ae7f9a9aab34707e32da8aa28e4bd3b7315961230888feaf023c"
+  },
+  "target": "ascend",
+  "environment": {
+    "ok": true,
+    "python": "3.12.14",
+    "platform": "Linux-5.4.0-144-generic-x86_64-with-glibc2.35",
+    "torch_npu": true,
+    "npu_available": true,
+    "device_count": 8,
+    "cann_home": "/usr/local/Ascend/cann-current",
+    "msprof_available": true,
+    "reason": null,
+    "device": "Ascend950PR_9579",
+    "runtime_version": "2.10.0"
+  },
+  "timings_ms": {
+    "fp8-m1024-g1": 0.027788,
+    "fp8-m8k-g8": 0.15648249999999997
+  },
+  "run": "20261215T161937Z-p754301"
+}
+grep: write error: Broken pipe
+[env] Ascend950PR_9579 cores=28 torch=2.10.0+cpu torch_npu=2.10.0 tilelang=0.1.15+cpu.gitdf67443a origin=/usr/local/python3.12.14/lib/python3.12/site-packages/tilelang/__init__.py
+[baseline-probe] 命中入口: torch.ops.npu.npu_grouped_matmul
+  schema args: ['x', 'weight', 'bias', 'scale', 'offset', 'antiquant_scale', 'antiquant_offset', 'per_token_scale', 'group_list', 'activation_input', 'activation_quant_scale', 'activation_quant_offset', 'split_item', 'group_type', 'group_list_type', 'act_type', 'tuning_config', 'output_dtype', 'x_dtype', 'weight_dtype', 'scale_dtype', 'per_token_scale_dtype']
+[native] fp8-m1024-g1 torch.ops.npu.npu_grouped_matmul KN fp8-3Dw+pc-scale
+[native] fp8-m8k-g8 torch.ops.npu.npu_grouped_matmul KN fp8-3Dw+pc-scale
+[2026-12-15 16:20:58] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:20:58] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:20:58] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:20:59] [INFO] [758475] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmp8r9b8jus/tmpw2bcjtgo/44c49407f708_758188_20261215162058784_ascend_pt
+|/[2026-12-15 16:21:00] [ERROR] [758475] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /tmp/tmp8r9b8jus/tmpw2bcjtgo/44c49407f708_758188_20261215162058784_ascend_pt/logs
+-[2026-12-15 16:21:01] [INFO] [758484] profiler.py: CANN profiling data parsed in a total time of 0:00:02.015778
+[2026-12-15 16:21:02] [INFO] [758475] profiler.py: All profiling data parsed in a total time of 0:00:02.966164
+[2026-12-15 16:21:02] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:21:02] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:21:02] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:21:03] [INFO] [758728] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpgjus_sty/tmpl4md6v3l/44c49407f708_758188_20261215162102514_ascend_pt
+|/-[2026-12-15 16:21:05] [INFO] [758737] profiler.py: CANN profiling data parsed in a total time of 0:00:02.015621
+[2026-12-15 16:21:06] [INFO] [758728] profiler.py: All profiling data parsed in a total time of 0:00:02.960562
+[2026-12-15 16:21:06] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:21:06] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:21:06] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:21:06] [INFO] [758986] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpwrpnx07a/tmp86d2vih8/44c49407f708_758188_20261215162106182_ascend_pt
+|/[2026-12-15 16:21:08] [ERROR] [758986] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /tmp/tmpwrpnx07a/tmp86d2vih8/44c49407f708_758188_20261215162106182_ascend_pt/logs
+-[2026-12-15 16:21:08] [INFO] [758995] profiler.py: CANN profiling data parsed in a total time of 0:00:02.016034
+[2026-12-15 16:21:09] [INFO] [758986] profiler.py: All profiling data parsed in a total time of 0:00:03.056787
+[2026-12-15 16:21:09] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:21:09] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:21:09] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:21:10] [INFO] [759238] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmph_6g8emi/tmpze4ahf24/44c49407f708_758188_20261215162109853_ascend_pt
+|/[2026-12-15 16:21:11] [ERROR] [759238] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /tmp/tmph_6g8emi/tmpze4ahf24/44c49407f708_758188_20261215162109853_ascend_pt/logs
+-[2026-12-15 16:21:12] [INFO] [759247] profiler.py: CANN profiling data parsed in a total time of 0:00:02.016273
+\[2026-12-15 16:21:13] [INFO] [759238] profiler.py: All profiling data parsed in a total time of 0:00:03.068883
+[2026-12-15 16:21:14] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:21:14] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:21:14] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:21:15] [INFO] [759490] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpe54a4wvf/tmptnnmg78n/44c49407f708_758188_20261215162114521_ascend_pt
+|/-[2026-12-15 16:21:17] [INFO] [759499] profiler.py: CANN profiling data parsed in a total time of 0:00:02.016141
+\[2026-12-15 16:21:18] [INFO] [759490] profiler.py: All profiling data parsed in a total time of 0:00:03.099196
+[2026-12-15 16:21:19] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:21:19] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:21:19] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:21:19] [INFO] [759750] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpdhk9h0zn/tmpzx1tg75l/44c49407f708_758188_20261215162119188_ascend_pt
+|/-[2026-12-15 16:21:21] [INFO] [759759] profiler.py: CANN profiling data parsed in a total time of 0:00:02.015211
+\[2026-12-15 16:21:22] [INFO] [759750] profiler.py: All profiling data parsed in a total time of 0:00:03.097620
+[2026-12-15 16:21:23] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:21:23] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:21:23] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:21:24] [INFO] [760009] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpa6547d9a/tmpl6rifgx7/44c49407f708_758188_20261215162123859_ascend_pt
+|/[2026-12-15 16:21:25] [ERROR] [760009] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /tmp/tmpa6547d9a/tmpl6rifgx7/44c49407f708_758188_20261215162123859_ascend_pt/logs
+-[2026-12-15 16:21:26] [INFO] [760018] profiler.py: CANN profiling data parsed in a total time of 0:00:02.015579
+[2026-12-15 16:21:27] [INFO] [760009] profiler.py: All profiling data parsed in a total time of 0:00:02.994941
+[2026-12-15 16:21:27] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:21:27] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:21:27] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:21:28] [INFO] [760261] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpxfgxxh7q/tmp15pxfqve/44c49407f708_758188_20261215162127525_ascend_pt
+|/[2026-12-15 16:21:29] [ERROR] [760261] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /tmp/tmpxfgxxh7q/tmp15pxfqve/44c49407f708_758188_20261215162127525_ascend_pt/logs
+-[2026-12-15 16:21:30] [INFO] [760270] profiler.py: CANN profiling data parsed in a total time of 0:00:02.017869
+\[2026-12-15 16:21:31] [INFO] [760261] profiler.py: All profiling data parsed in a total time of 0:00:03.106114
+[2026-12-15 16:21:32] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:21:32] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:21:32] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:21:32] [INFO] [760513] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpy48pep_y/tmpj36zr_ow/44c49407f708_758188_20261215162132203_ascend_pt
+|/-[2026-12-15 16:21:34] [INFO] [760522] profiler.py: CANN profiling data parsed in a total time of 0:00:02.014850
+\[2026-12-15 16:21:35] [INFO] [760513] profiler.py: All profiling data parsed in a total time of 0:00:03.084644
+[2026-12-15 16:21:36] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:21:36] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:21:36] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:21:37] [INFO] [760773] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmporwxiegt/tmp5x84568v/44c49407f708_758188_20261215162136861_ascend_pt
+|/-[2026-12-15 16:21:39] [INFO] [760782] profiler.py: CANN profiling data parsed in a total time of 0:00:02.023314
+\[2026-12-15 16:21:40] [INFO] [760773] profiler.py: All profiling data parsed in a total time of 0:00:03.093884
+[2026-12-15 16:21:41] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:21:41] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:21:41] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:21:42] [INFO] [761033] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpqz4iwdws/tmpca2w8kud/44c49407f708_758188_20261215162141535_ascend_pt
+|/[2026-12-15 16:21:43] [ERROR] [761033] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /tmp/tmpqz4iwdws/tmpca2w8kud/44c49407f708_758188_20261215162141535_ascend_pt/logs
+-[2026-12-15 16:21:44] [INFO] [761042] profiler.py: CANN profiling data parsed in a total time of 0:00:02.022616
+\[2026-12-15 16:21:45] [INFO] [761033] profiler.py: All profiling data parsed in a total time of 0:00:03.080952
+[2026-12-15 16:21:46] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:21:46] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:21:46] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:21:46] [INFO] [761286] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpad_0jj02/tmphue2ofyr/44c49407f708_758188_20261215162146199_ascend_pt
+|/[2026-12-15 16:21:48] [ERROR] [761286] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /tmp/tmpad_0jj02/tmphue2ofyr/44c49407f708_758188_20261215162146199_ascend_pt/logs
+-[2026-12-15 16:21:48] [INFO] [761295] profiler.py: CANN profiling data parsed in a total time of 0:00:02.016826
+\[2026-12-15 16:21:49] [INFO] [761286] profiler.py: All profiling data parsed in a total time of 0:00:03.071907
+[2026-12-15 16:21:50] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:21:50] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:21:50] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:21:51] [INFO] [761539] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmp3ude42w7/tmpzfmybgbw/44c49407f708_758188_20261215162150866_ascend_pt
+|/-[2026-12-15 16:21:53] [INFO] [761548] profiler.py: CANN profiling data parsed in a total time of 0:00:02.021389
+\[2026-12-15 16:21:54] [INFO] [761539] profiler.py: All profiling data parsed in a total time of 0:00:03.089565
+[2026-12-15 16:21:55] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:21:55] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:21:55] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:21:56] [INFO] [761798] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpz5xwvp_d/tmpwhtopcgj/44c49407f708_758188_20261215162155534_ascend_pt
+|/[2026-12-15 16:21:57] [ERROR] [761798] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /tmp/tmpz5xwvp_d/tmpwhtopcgj/44c49407f708_758188_20261215162155534_ascend_pt/logs
+-[2026-12-15 16:21:58] [INFO] [761807] profiler.py: CANN profiling data parsed in a total time of 0:00:02.016170
+\[2026-12-15 16:21:59] [INFO] [761798] profiler.py: All profiling data parsed in a total time of 0:00:03.076100
+[2026-12-15 16:22:00] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:22:00] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:22:00] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:22:00] [INFO] [762050] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmp07bv43bk/tmpbtd5q2uu/44c49407f708_758188_20261215162200200_ascend_pt
+|/-[2026-12-15 16:22:02] [INFO] [762059] profiler.py: CANN profiling data parsed in a total time of 0:00:02.016248
+\[2026-12-15 16:22:03] [INFO] [762050] profiler.py: All profiling data parsed in a total time of 0:00:03.106892
+[2026-12-15 16:22:04] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:22:04] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:22:04] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:22:05] [INFO] [762310] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmp2cfmfl0l/tmpag1yz4xn/44c49407f708_758188_20261215162204888_ascend_pt
+|/[2026-12-15 16:22:06] [ERROR] [762310] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /tmp/tmp2cfmfl0l/tmpag1yz4xn/44c49407f708_758188_20261215162204888_ascend_pt/logs
+-[2026-12-15 16:22:07] [INFO] [762319] profiler.py: CANN profiling data parsed in a total time of 0:00:02.018025
+\[2026-12-15 16:22:08] [INFO] [762310] profiler.py: All profiling data parsed in a total time of 0:00:03.073139
+[2026-12-15 16:22:09] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:22:09] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:22:09] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:22:10] [INFO] [762564] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpti_dj01q/tmp8s9g79_0/44c49407f708_758188_20261215162209563_ascend_pt
+|/[2026-12-15 16:22:11] [ERROR] [762564] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /tmp/tmpti_dj01q/tmp8s9g79_0/44c49407f708_758188_20261215162209563_ascend_pt/logs
+-[2026-12-15 16:22:12] [INFO] [762573] profiler.py: CANN profiling data parsed in a total time of 0:00:02.016561
+\[2026-12-15 16:22:13] [INFO] [762564] profiler.py: All profiling data parsed in a total time of 0:00:03.074605
+[2026-12-15 16:22:14] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:22:14] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:22:14] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:22:14] [INFO] [762816] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpl8zhi1m5/tmpxbpxhw7_/44c49407f708_758188_20261215162214234_ascend_pt
+|/-[2026-12-15 16:22:16] [INFO] [762825] profiler.py: CANN profiling data parsed in a total time of 0:00:02.021623
+\[2026-12-15 16:22:17] [INFO] [762816] profiler.py: All profiling data parsed in a total time of 0:00:03.089326
+[2026-12-15 16:22:18] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:22:18] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:22:18] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:22:19] [INFO] [763076] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmp6tzrb61w/tmpwgl26r1h/44c49407f708_758188_20261215162218919_ascend_pt
+|/-[2026-12-15 16:22:21] [INFO] [763085] profiler.py: CANN profiling data parsed in a total time of 0:00:02.017921
+\[2026-12-15 16:22:22] [INFO] [763076] profiler.py: All profiling data parsed in a total time of 0:00:03.095538
+[2026-12-15 16:22:23] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:22:23] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:22:23] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:22:24] [INFO] [763335] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpf08bolhd/tmp7r8j5fbc/44c49407f708_758188_20261215162223597_ascend_pt
+|/[2026-12-15 16:22:25] [ERROR] [763335] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /tmp/tmpf08bolhd/tmp7r8j5fbc/44c49407f708_758188_20261215162223597_ascend_pt/logs
+-[2026-12-15 16:22:26] [INFO] [763344] profiler.py: CANN profiling data parsed in a total time of 0:00:02.036435
+\[2026-12-15 16:22:27] [INFO] [763335] profiler.py: All profiling data parsed in a total time of 0:00:03.099851
+[2026-12-15 16:22:28] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:22:28] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:22:28] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:22:28] [INFO] [763588] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpez50mppa/tmpy7a5jxkv/44c49407f708_758188_20261215162228257_ascend_pt
+|/[2026-12-15 16:22:30] [ERROR] [763588] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /tmp/tmpez50mppa/tmpy7a5jxkv/44c49407f708_758188_20261215162228257_ascend_pt/logs
+-[2026-12-15 16:22:30] [INFO] [763597] profiler.py: CANN profiling data parsed in a total time of 0:00:02.035564
+\[2026-12-15 16:22:31] [INFO] [763588] profiler.py: All profiling data parsed in a total time of 0:00:03.093591
+[2026-12-15 16:22:32] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:22:32] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:22:32] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:22:33] [INFO] [763841] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmp0qfvnhl6/tmperlipm8r/44c49407f708_758188_20261215162232930_ascend_pt
+|/-[2026-12-15 16:22:35] [INFO] [763850] profiler.py: CANN profiling data parsed in a total time of 0:00:02.020020
+\[2026-12-15 16:22:36] [INFO] [763841] profiler.py: All profiling data parsed in a total time of 0:00:03.106513
+[2026-12-15 16:22:37] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:22:37] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:22:37] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:22:38] [INFO] [764101] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpxy7k6asi/tmpjikdexaa/44c49407f708_758188_20261215162237598_ascend_pt
+|/-[2026-12-15 16:22:40] [INFO] [764110] profiler.py: CANN profiling data parsed in a total time of 0:00:02.015583
+\[2026-12-15 16:22:41] [INFO] [764101] profiler.py: All profiling data parsed in a total time of 0:00:03.072101
+[2026-12-15 16:22:42] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:22:42] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:22:42] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:22:42] [INFO] [764360] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpgfrwbadj/tmp9kid7mbt/44c49407f708_758188_20261215162242261_ascend_pt
+|/[2026-12-15 16:22:44] [ERROR] [764360] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /tmp/tmpgfrwbadj/tmp9kid7mbt/44c49407f708_758188_20261215162242261_ascend_pt/logs
+-[2026-12-15 16:22:44] [INFO] [764369] profiler.py: CANN profiling data parsed in a total time of 0:00:02.016452
+\[2026-12-15 16:22:45] [INFO] [764360] profiler.py: All profiling data parsed in a total time of 0:00:03.105382
+[2026-12-15 16:22:46] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:22:46] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:22:46] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:22:47] [INFO] [764613] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmp5i7u2gsj/tmpotzqxolc/44c49407f708_758188_20261215162246925_ascend_pt
+|/[2026-12-15 16:22:48] [ERROR] [764613] profiler.py: Failed to get acl to npu flow events. For details, please check the logs at: /tmp/tmp5i7u2gsj/tmpotzqxolc/44c49407f708_758188_20261215162246925_ascend_pt/logs
+-[2026-12-15 16:22:49] [INFO] [764622] profiler.py: CANN profiling data parsed in a total time of 0:00:02.019285
+\[2026-12-15 16:22:50] [INFO] [764613] profiler.py: All profiling data parsed in a total time of 0:00:03.116675
+[2026-12-15 16:22:51] [WARNING] [758188] profiler.py: Profiler won't be using warmup, this can skew profiler results
+[2026-12-15 16:22:51] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[2026-12-15 16:22:51] [WARNING] [758188] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-12-15 16:22:52] [INFO] [764864] profiler.py: Start parsing profiling data in sync mode at: /tmp/tmpdik6mpjx/tmpwsfrwfv3/44c49407f708_758188_20261215162251591_ascend_pt
+|/-[2026-12-15 16:22:54] [INFO] [764873] profiler.py: CANN profiling data parsed in a total time of 0:00:02.015236
+\[2026-12-15 16:22:55] [INFO] [764864] profiler.py: All profiling data parsed in a total time of 0:00:03.090457
+[harness] fp8-m1024-g1 ops/tilelang=1.13868x accuracy=True
+[harness] fp8-m8k-g8 ops/tilelang=1.01521x accuracy=True
+{
+  "ineligible_reasons": [],
+  "evaluation_id": "1d338535916c4ba4885b36b5931c0f13",
+  "ok": true,
+  "official_comparison": true,
+  "comparable_to_baseline": true,
+  "exam_modified": false,
+  "promoted": true,
+  "target": "ascend",
+  "run": "20261215T162052Z-p758188",
+  "cases": {
+    "fp8-m1024-g1": {
+      "accuracy": true,
+      "comparison": {
+        "ok": true,
+        "max_abs": 0.0
+      },
+      "group": "single",
+      "fallback": {
+        "ok": true,
+        "aicpu_status": "not_used",
+        "matches": [],
+        "reason": null
+      },
+      "cache_flushed": true,
+      "clocks_mhz": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "timing_mode": "profiler_task",
+      "baseline_tasks": [
+        "aclnnGroupedMatmulV4_GroupedMatmul_GroupedMatmul"
+      ],
+      "candidate_tasks": [
+        "pack_grouped_sf_kernel",
+        "kernel_kernel"
+      ],
+      "baseline_ms": [
+        0.027854,
+        0.028754000000000002,
+        0.027542,
+        0.027861,
+        0.027585000000000002,
+        0.02766
+      ],
+      "candidate_ms": [
+        0.024182,
+        0.024405,
+        0.024466,
+        0.024731,
+        0.024129,
+        0.024388
+      ],
+      "ratio": 0.8782104770229033,
+      "clocks_verified": false,
+      "constraints_met": true
+    },
+    "fp8-m8k-g8": {
+      "accuracy": true,
+      "comparison": {
+        "ok": true,
+        "max_abs": 0.0
+      },
+      "group": "grouped",
+      "fallback": {
+        "ok": true,
+        "aicpu_status": "not_used",
+        "matches": [],
+        "reason": null
+      },
+      "cache_flushed": true,
+      "clocks_mhz": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "timing_mode": "profiler_task",
+      "baseline_tasks": [
+        "aclnnGroupedMatmulV4_GroupedMatmul_GroupedMatmul"
+      ],
+      "candidate_tasks": [
+        "pack_grouped_sf_kernel",
+        "kernel_kernel"
+      ],
+      "baseline_ms": [
+        0.156301,
+        0.156945,
+        0.157562,
+        0.156738,
+        0.156819,
+        0.156325
+      ],
+      "candidate_ms": [
+        0.156352,
+        0.153226,
+        0.15657000000000001,
+        0.15239199999999997,
+        0.156296,
+        0.152626
+      ],
+      "ratio": 0.9850209117886702,
+      "clocks_verified": false,
+      "constraints_met": true
+    }
+  },
+  "environment": {
+    "ok": true,
+    "python": "3.12.14",
+    "platform": "Linux-5.4.0-144-generic-x86_64-with-glibc2.35",
+    "torch_npu": true,
+    "npu_available": true,
+    "device_count": 8,
+    "cann_home": "/usr/local/Ascend/cann-current",
+    "msprof_available": true,
+    "reason": null,
+    "device": "Ascend950PR_9579",
+    "runtime_version": "2.10.0"
+  },
+  "candidate_files": {
+    "examples/ascend/mgroupgemm/deepgemm/epilogue.py": "978f303b3341cd20d607c12a6b250b70eb60d1dbeb5005ae047bd59955c994e9",
+    "examples/ascend/mgroupgemm/deepgemm/api.py": "4a49a3f1f1a898d09db8d51c81368db8bc6f2bd2bc4aae3d4fe28abe7aab574e",
+    "examples/ascend/mgroupgemm/deepgemm/config.py": "6b72dac6b5a9a42077f82e7e2ac7ac9fbd78307e6c2604c28b1e2427c0c0ffc6",
+    "examples/ascend/mgroupgemm/deepgemm/__init__.py": "d3d1309bdb8538f8c31219b15aa45b4b3a5616be99c45c1d7ee7bdac251dd56a",
+    "examples/ascend/mgroupgemm/deepgemm/kernels/grouped_sf.py": "13015aa0c1f1114995fefb75b5e3afa04682074e94ef335052162db134953f20",
+    "examples/ascend/mgroupgemm/deepgemm/kernels/copy.py": "747db7d4d1a5670fe548abe98fa823dd327c102b8e2e98a770d09ee2c2d32749",
+    "examples/ascend/mgroupgemm/deepgemm/kernels/fp8_gemm.py": "f3e3bac80406aa361b7e90bd70c01187d1382ba83036464ed17f321660a4a1eb",
+    "examples/ascend/mgroupgemm/deepgemm/kernels/epilogue.py": "661a35a15acdd4518f6f59a84f2ce70bbbe4497f678ab287d89f37581abc7f68",
+    "examples/ascend/mgroupgemm/deepgemm/kernels/compute.py": "286f131a10b129854151fa455269f532f352fd1cd7f66ff10a5e5e872d39763d",
+    "examples/ascend/mgroupgemm/deepgemm/kernels/bf16_gemm.py": "7a2998c0451f8df91644c52007a0bf03ee120f1389908889821f5b08f3d724d2",
+    "examples/ascend/mgroupgemm/deepgemm/kernels/__init__.py": "0f7a90204083a3cd2b63bab12a09568eb7cacc6cf41a0140069f186defa1aff2",
+    "examples/ascend/mgroupgemm/deepgemm/kernels/transform_sf.py": "f28a7f9bbf998e67f87b0c8efa9f44cb7006cc88db5cc731a70328526c119217",
+    "examples/ascend/mgroupgemm/deepgemm/_heuristics.pyx": "bcb88a659af42fa173fc129aa0a8c3f0d457102b5c6e38ef5e5597910073c913"
+  },
+  "generation": "5ccc8dc0bc8643308099f95d1304d18f",
+  "missing_cases": [],
+  "clocks_verified": false,
+  "groups": {
+    "grouped": {
+      "cases": [
+        "fp8-m8k-g8"
+      ],
+      "constraints_met": true,
+      "weighted_ms": 0.15413853482897055,
+      "baseline_weighted_ms": 0.15648249999999997,
+      "ratio": 0.9850209117886702
+    },
+    "single": {
+      "cases": [
+        "fp8-m1024-g1"
+      ],
+      "constraints_met": true,
+      "weighted_ms": 0.024403712735512437,
+      "baseline_weighted_ms": 0.027788,
+      "ratio": 0.8782104770229033
+    }
+  },
+  "promoted_groups": [
+    "grouped",
+    "single"
+  ],
+  "weighted_ms": 0.178542247564483
+}
