@@ -9,7 +9,7 @@ from math import prod
 import os
 from pathlib import Path
 import shutil
-from statistics import median
+from statistics import mean, median, quantiles
 import subprocess
 import sys
 import tarfile
@@ -25,8 +25,11 @@ if (RUNTIME / "targets").is_dir():
     os.environ["TILELANG_HARNESS_TARGETS_DIR"] = str(RUNTIME / "targets")
 SPEC = json.loads((HERE / "spec.json").read_text())
 CASE = SPEC["cases"]["matrix"]
-VARIANTS = ("V0", "V1", "V2", "V3", "V4", "V5", "V6", "V7")
-DMA_VARIANTS = ("V1", "V4", "V5", "V6", "V7")
+VARIANTS = tuple(f"V{i}" for i in range(11))
+CACHE_VARIANTS = ("V5", "V6", "V8", "V9", "V10")
+# Which candidate allocations the immediately preceding serial cast uses.
+REUSE = {"E1_both": (True, True), "E2_input": (True, False),
+         "E3_output": (False, True), "E4_neither": (False, False)}
 METRICS = ("Memory", "L2Cache", "PipeUtilization")
 EVICTION_FILL = "aclnnInplaceFillScalar_FillAiCpu_Fill"
 
@@ -87,6 +90,13 @@ def summarize(rows):
             for key, us in sorted(groups.items())}
 
 
+def latency_stats(us):
+    return dict(n=len(us), median_us=median(us), mean_us=mean(us),
+                p95_us=quantiles(us, n=20, method="inclusive")[18], max_us=max(us),
+                over_200us=sum(t > 200 for t in us),
+                within_target=sum(t <= 1000 * CASE["max_ms"] for t in us))
+
+
 def streaming_summary(rows):
     # Pool the 96 candidate launches over all orders, retaining each cycle's median.
     samples = [r for r in rows if r["buffers"] == 4 and r["arm"] == "B" and not r["warmup"]]
@@ -94,9 +104,9 @@ def streaming_summary(rows):
     latency = median(us)
     gbps = 3 * prod(CASE["shape"]) / (1000 * latency)
     target = 1000 * CASE["max_ms"]
-    return dict(n=len(us), median_us=latency, effective_gbps=gbps,
+    return dict(**latency_stats(us), effective_gbps=gbps,
                 nominal_bwu_percent=100 * gbps / SPEC["bandwidth_gbps"],
-                target_us=target, within_target=sum(t <= target for t in us),
+                target_us=target,
                 cycle_medians_us=[median(r["us"] for r in samples if r["cycle"] == cycle)
                                   for cycle in sorted({r["cycle"] for r in samples})])
 
@@ -111,6 +121,60 @@ def match_tasks(result, expected, *, flush, label):
     if unexpected or [task["name"] for task in tasks] != expected:
         raise RuntimeError(f"Unexpected profiler task sequence in {label}, see raw tasks")
     return tasks
+
+
+def reuse_schedule():
+    # Each condition tests every candidate slot at every position in the rotation.
+    # Slots 0–3 belong to the candidates. Slot 4 supplies independent operands.
+    cases = list(REUSE)
+    for start in range(4):
+        for target in range(4):
+            for index in range(4):
+                case = cases[(index + start + target) % 4]
+                share_input, share_output = REUSE[case]
+                # Give each trial the same two unrelated serial transfers before
+                # priming. These establish a common history, without assuming eviction.
+                yield case, start, target, "condition", 5, 5, -1
+                yield case, start, target, "condition", 6, 6, -1
+                yield case, start, target, "prime", target if share_input else 4, target if share_output else 4, -1
+                for sweep in range(4):
+                    for offset in range(4):
+                        slot = (start + offset) % 4
+                        yield case, start, target, "candidate", slot, slot, sweep
+
+
+def measure_reuse(rt, kernels, pairs, names, out):
+    # Keep the serial and candidate task streams separate from the original benchmark.
+    plan = list(reuse_schedule())
+    arms = ["B" if r[3] == "candidate" else "A" for r in plan]
+    launches = [(kernels[arm], pairs[r[4]][0], pairs[r[5]][1]) for arm, r in zip(arms, plan)]
+
+    def run():
+        for fn, a, b in launches:
+            fn(a, b)
+
+    rt.synchronize()
+    result = rt.time_callable_tasks(run)
+    try:
+        tasks = match_tasks(result, [names[arm] for arm in arms], flush=False, label="reuse")
+    except RuntimeError:
+        save(out / "reuse-tasks.json", result)
+        raise
+    groups = {case: {"first": [], "repeat": [], "other": []} for case in REUSE}
+    with (out / "reuse.csv").open("w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["case", "start", "target", "phase", "input_slot", "output_slot", "sweep", "us"])
+        for row, task in zip(plan, tasks):
+            us = 1000 * task["duration_ms"]
+            if not 0 < us < float("inf"):
+                raise ValueError("Invalid reuse task duration")
+            writer.writerow([*row, us])
+            case, _, target, phase, slot, _, sweep = row
+            if phase == "candidate":
+                group = "other" if slot != target else ("first" if sweep == 0 else "repeat")
+                groups[case][group].append(us)
+    summary = {case: {key: latency_stats(us) for key, us in data.items()} for case, data in groups.items()}
+    save(out / "reuse.json", summary)
 
 
 def measure(rt, kernels, pairs, names, out):
@@ -240,6 +304,12 @@ def worker(name, out, lower_only, counter_buffers):
         return
     names = {"A": "serial_cast_kernel", "B": kernel_name(name)}
     measure(rt, kernels, pairs, names, out)
+    if name in CACHE_VARIANTS:
+        # Allocate only after the original timing passes to preserve their allocation pattern.
+        pairs.extend((host.to(device), torch.empty_like(pairs[0][1])) for _ in range(3))
+        if len({tensor.data_ptr() for pair in pairs for tensor in pair}) != 14:
+            raise RuntimeError("Expected seven distinct input and output allocations")
+        measure_reuse(rt, kernels, pairs, names, out)
 
 
 def kernel_name(name):
@@ -281,8 +351,8 @@ def main():
                         help="Split an existing exploration archive without running the kernels")
     parser.add_argument("--lower-only", action="store_true")
     parser.add_argument("--no-counters", action="store_true")
-    parser.add_argument("--variants", nargs="+", choices=VARIANTS, default=DMA_VARIANTS,
-                        help="Defaults to V1 and its DMA variants V4 through V7")
+    parser.add_argument("--variants", nargs="+", choices=VARIANTS, default=CACHE_VARIANTS,
+                        help="Defaults to V5, V6, V8, V9 and V10 with input/output reuse tests")
     parser.add_argument("--worker", choices=VARIANTS, help=argparse.SUPPRESS)
     parser.add_argument("--out", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--counter-buffers", type=int, choices=(1, 4), help=argparse.SUPPRESS)
@@ -318,7 +388,7 @@ def main():
                 cmd.append("--lower-only")
             status = execute(cmd, out / "worker.log")
             row = results[name] = dict(exit_code=status)
-            for key in ("accuracy", "timings"):
+            for key in ("accuracy", "timings", "reuse"):
                 if (out / f"{key}.json").exists():
                     row[key] = json.loads((out / f"{key}.json").read_text())
             if status:
@@ -334,8 +404,13 @@ def main():
                 stream = streaming_summary(json.loads((out / "continuous.json").read_text()))
                 row["streaming"] = stream
                 print(f"{name} four rotating pairs, {stream['median_us']:.3f} us, "
+                      f"mean {stream['mean_us']:.3f} us, p95 {stream['p95_us']:.3f} us, "
                       f"{stream['effective_gbps']:.2f} GB/s, {stream['nominal_bwu_percent']:.2f}% nominal BWU, "
                       f"{stream['within_target']}/{stream['n']} within target", flush=True)
+            for case, groups in row.get("reuse", {}).items():
+                print(f"{name} {case} median us, first {groups['first']['median_us']:.3f}, "
+                      f"repeat {groups['repeat']['median_us']:.3f}, other slots {groups['other']['median_us']:.3f}",
+                      flush=True)
             for mode, groups in row.get("timings", {}).items():
                 for key, stats in groups.items():
                     if "/ABBA/B_" in key:
