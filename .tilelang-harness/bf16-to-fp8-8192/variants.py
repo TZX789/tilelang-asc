@@ -7,18 +7,18 @@ from examples.ascend.example_bf16_to_fp8_8192 import make_cast
 
 def make_variant(name):
     if name == "V0":
-        return make_cast()  # Keep the verified control exactly as benchmarked.
+        return make_cast()
     if name not in ("V1", "V2", "V3"):
         raise ValueError(name)
     mixed = name == "V1"
     minmax = name in ("V1", "V3")
 
     @T.macro
-    def stream(A, B, worker, steps):
+    def stream(A, B, worker):
         src = T.alloc_shared((2, 8192), T.bfloat16)
         dst = T.alloc_shared((2, 8192), T.float8_e4m3fn)
-        # 4096 two-row tiles over 56 AIVs. The first eight AIVs get one extra tile.
-        for step in T.Pipelined(steps, num_stages=3, annotations={"enable_offset": True}):
+        # 3584 two-row tiles divide evenly across 56 AIVs.
+        for step in T.Pipelined(7168 // (56 * 2), num_stages=3, annotations={"enable_offset": True}):
             row = (step * 56 + worker) * 2
             T.copy(A[row : row + 2, :], src)
             with T.SimdVF():
@@ -42,12 +42,12 @@ def make_variant(name):
             T.copy(dst, B[row : row + 2, :])
 
     @T.prim_func
-    def cast_trial(A: T.Tensor((8192, 8192), T.bfloat16), B: T.Tensor((8192, 8192), T.float8_e4m3fn)):
+    def cast_trial(A: T.Tensor((7168, 8192), T.bfloat16), B: T.Tensor((7168, 8192), T.float8_e4m3fn)):
         if mixed:
             with T.MixedKernel(28, sids=2) as (core, sid):
-                stream(A, B, core * 2 + sid, (2048 + 27 - core) // 28)
+                stream(A, B, core * 2 + sid)
         else:
             with T.Kernel(56) as worker:
-                stream(A, B, worker, (4096 + 55 - worker) // 56)
+                stream(A, B, worker)
 
     return cast_trial

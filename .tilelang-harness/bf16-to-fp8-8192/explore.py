@@ -25,6 +25,7 @@ SPEC = json.loads((HERE / "spec.json").read_text())
 CASE = SPEC["cases"]["matrix"]
 VARIANTS = ("V0", "V1", "V2", "V3")
 METRICS = ("Memory", "L2Cache", "PipeUtilization")
+EVICTION_FILL = "aclnnInplaceFillScalar_FillAiCpu_Fill"
 
 
 def save(path, data):
@@ -54,6 +55,18 @@ def summarize(rows):
             for key, us in sorted(groups.items())}
 
 
+def match_tasks(result, expected, *, flush, label):
+    # The runtime separates AI CPU tasks before applying any name filters. Only
+    # the shared session includes the explicit cache sweep before each launch.
+    tasks = result["tasks"]
+    unexpected = [task["name"] for task in result["unexpected_tasks"]]
+    if flush and unexpected == [EVICTION_FILL] * len(expected):
+        unexpected = []
+    if unexpected or [task["name"] for task in tasks] != expected:
+        raise RuntimeError(f"Unexpected profiler task sequence in {label}, see raw tasks")
+    return tasks
+
+
 def measure(rt, kernels, pairs, names, out):
     def launch(row):
         kernels[row["arm"]](*pairs[row["slot"]])
@@ -69,12 +82,7 @@ def measure(rt, kernels, pairs, names, out):
 
         result = rt.time_callable_tasks(run)
         save(out / f"{label}-tasks.json", result)
-        tasks = result["tasks"]
-        if flush:
-            # The eviction fill is also visible inside a continuous profiler session.
-            tasks = [t for t in tasks if t["name"] in names.values()]
-        if result["unexpected_tasks"] or [t["name"] for t in tasks] != [names[r["arm"]] for r in rows]:
-            raise RuntimeError(f"Unexpected profiler task sequence in {label}, see raw tasks")
+        tasks = match_tasks(result, [names[r["arm"]] for r in rows], flush=flush, label=label)
         for row, task in zip(rows, tasks):
             row["us"] = 1000 * task["duration_ms"]
             if not 0 < row["us"] < float("inf"):
@@ -276,7 +284,11 @@ def main():
                     if "/ABBA/B_" in key:
                         print(f"{mode} {key} median {stats['median_us']:.3f} us, "
                               f"{stats['within_target']}/{stats['n']} within target", flush=True)
-            if profile and row["status"] == "measured":
+            # Counter collection runs in a separate process. A failure in a
+            # later flush control should not discard a verified continuous run.
+            accuracy = row.get("accuracy", {})
+            verified = all(accuracy.get(arm, {}).get("ok") for arm in ("A", "B"))
+            if profile and verified and "continuous" in row.get("timings", {}):
                 if shutil.which("msprof"):
                     for count in (1, 4):
                         print(name, "profiling with", count, "buffer pair(s)", flush=True)

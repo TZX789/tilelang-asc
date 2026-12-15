@@ -4,11 +4,11 @@ import tilelang.ascend.language as T
 
 
 @T.prim_func
-def serial_cast(A: T.Tensor((8192, 8192), T.bfloat16), B: T.Tensor((8192, 8192), T.float8_e4m3fn)):
+def serial_cast(A: T.Tensor((7168, 8192), T.bfloat16), B: T.Tensor((7168, 8192), T.float8_e4m3fn)):
     with T.Kernel(56) as worker:
         src = T.alloc_shared((8192,), T.bfloat16)
         dst = T.alloc_shared((8192,), T.float8_e4m3fn)
-        for step in T.serial((8192 + 55 - worker) // 56):
+        for step in T.serial(7168 // 56):
             row = step * 56 + worker
             T.copy(A[row, :], src)
             with T.SimdVF():

@@ -14,11 +14,11 @@ def via_fp32():
     import tilelang.ascend.language as T
 
     @T.prim_func
-    def mixed_via_fp32(A: T.Tensor((8192, 8192), T.bfloat16), B: T.Tensor((8192, 8192), T.float8_e4m3fn)):
+    def mixed_via_fp32(A: T.Tensor((7168, 8192), T.bfloat16), B: T.Tensor((7168, 8192), T.float8_e4m3fn)):
         with T.MixedKernel(28, sids=2) as (core, sid):
             src = T.alloc_shared((2, 8192), T.bfloat16)
             dst = T.alloc_shared((2, 8192), T.float8_e4m3fn)
-            for step in T.Pipelined((2075 - core) // 28, num_stages=3, annotations={"enable_offset": True}):
+            for step in T.Pipelined(7168 // (56 * 2), num_stages=3, annotations={"enable_offset": True}):
                 row = ((step * 28 + core) * 2 + sid) * 2
                 T.copy(A[row : row + 2, :], src)
                 with T.SimdVF():
@@ -65,7 +65,7 @@ def probe(name, lower_only):
     if lower_only:
         return
 
-    host = make_input((8192, 8192))
+    host = make_input((7168, 8192))
     if name.endswith("-finite"):
         # Replace only the exhaustive BF16 prefix, leaving the rest identical.
         host.flatten()[:65536].copy_(host.flatten()[65536:131072])

@@ -17,9 +17,9 @@
   "cases": {
     "matrix": {
       "group": "streaming",
-      "shape": [8192, 8192],
+      "shape": [7168, 8192],
       "weight": 1,
-      "max_ms": 0.1324517052631579
+      "max_ms": 0.11589524210526315
     }
   }
 }

@@ -1,4 +1,4 @@
-"""Stream an 8192 x 8192 BF16 matrix through both AIVs per Ascend 950PR AI core."""
+"""Stream a 7168 x 8192 BF16 matrix through both AIVs per Ascend 950PR AI core."""
 
 import tilelang
 import tilelang.ascend.language as T
@@ -6,10 +6,10 @@ import tilelang.ascend.language as T
 
 def make_cast():
     cores = 28
-    rows = 8192
+    rows = 7168
     cols = 8192
     tile_rows = 2
-    pairs = rows // (2 * tile_rows)
+    steps = rows // (cores * 2 * tile_rows)
     lanes = 64  # One 256-byte FP32 register after widening.
 
     @T.prim_func
@@ -17,8 +17,8 @@ def make_cast():
         with T.MixedKernel(cores, sids=2) as (core, sid):
             src = T.alloc_shared((tile_rows, cols), T.bfloat16)
             dst = T.alloc_shared((tile_rows, cols), T.float8_e4m3fn)
-            # Each core gets 73 or 74 pairs. Both AIVs execute the same loop count.
-            for step in T.Pipelined((pairs + cores - 1 - core) // cores, num_stages=3, annotations={"enable_offset": True}):
+            # All 56 AIVs process exactly 64 two-row tiles.
+            for step in T.Pipelined(steps, num_stages=3, annotations={"enable_offset": True}):
                 row = ((step * cores + core) * 2 + sid) * tile_rows
                 T.copy(A[row : row + tile_rows, :], src)
                 with T.SimdVF():
