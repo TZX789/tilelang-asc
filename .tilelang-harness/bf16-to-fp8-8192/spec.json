@@ -1,0 +1,25 @@
+{
+  "device": "npu:0",
+  "target_sku": "ascend950pr-28",
+  "input_dtype": "bfloat16",
+  "dtype": "float8_e4m3fn",
+  "layout": "contiguous row-major",
+  "conversion": "unscaled, nearest even, saturate at +/-448, preserve NaN",
+  "output_initialization": "full overwrite, no initialization required",
+  "rtol": 0,
+  "atol": 0,
+  "timing_mode": "profiler_task",
+  "warmup": 5,
+  "pairs": 5,
+  "check_fallback": "all",
+  "check_baseline_fallback": true,
+  "bandwidth_gbps": 1600,
+  "cases": {
+    "matrix": {
+      "group": "streaming",
+      "shape": [8192, 8192],
+      "weight": 1,
+      "max_ms": 0.1324517052631579
+    }
+  }
+}
