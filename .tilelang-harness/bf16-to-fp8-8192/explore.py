@@ -1,6 +1,7 @@
 """Run the BF16 cast diagnostics on npu:0. Use --lower-only on a host without an NPU."""
 
 import argparse
+from contextlib import ExitStack
 import csv
 import hashlib
 import json
@@ -32,6 +33,35 @@ EVICTION_FILL = "aclnnInplaceFillScalar_FillAiCpu_Fill"
 
 def save(path, data):
     path.write_text(json.dumps(data, indent=2) + "\n")
+
+
+def package_results(source):
+    """Create independently extractable archives from a run directory or an older combined archive."""
+    outputs = {}
+    with ExitStack() as stack:
+        if source.is_dir():
+            prefix = ROOT / f"{HERE.name}-{source.name}"
+            original = None
+            members = ((p.relative_to(source), p) for p in sorted(source.rglob("*"))
+                       if p.is_file() and p.suffix in {".asc", ".csv", ".log", ".json"} and p.name != "trace.json")
+        else:
+            prefix = source.with_name(source.name.removesuffix(".tar.gz"))
+            original = stack.enter_context(tarfile.open(source, "r:gz"))
+            members = ((Path(m.name), m) for m in original if m.isfile())
+
+        for path, member in members:
+            profile = path.name == "msprof-help.log" or any(part.startswith("counters-") for part in path.parts)
+            kind = "counters" if profile else "timings"
+            if kind not in outputs:
+                dest = prefix.with_name(f"{prefix.name}-{kind}.tar.gz")
+                outputs[kind] = stack.enter_context(tarfile.open(dest, "w:gz"))
+            if original is None:
+                outputs[kind].add(member, arcname=path)
+            else:
+                with original.extractfile(member) as stream:
+                    outputs[kind].addfile(member, stream)
+    for archive in outputs.values():
+        print("Return this archive", archive.name, flush=True)
 
 
 def schedule():
@@ -247,6 +277,8 @@ def counters(name, cmd, out, buffers):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--split-archive", type=Path, metavar="FILE.tar.gz",
+                        help="Split an existing exploration archive without running the kernels")
     parser.add_argument("--lower-only", action="store_true")
     parser.add_argument("--no-counters", action="store_true")
     parser.add_argument("--variants", nargs="+", choices=VARIANTS, default=DMA_VARIANTS,
@@ -255,6 +287,9 @@ def main():
     parser.add_argument("--out", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--counter-buffers", type=int, choices=(1, 4), help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.split_archive:
+        package_results(args.split_archive)
+        return
     if args.worker:
         worker(args.worker, args.out, args.lower_only, args.counter_buffers)
         return
@@ -262,7 +297,6 @@ def main():
     run_id = time.strftime("explore-%Y%m%dT%H%M%SZ", time.gmtime()) + f"-{os.getpid()}"
     run = HERE / "runs" / run_id
     run.mkdir(parents=True)
-    archive = ROOT / f"{HERE.name}-{run_id}.tar.gz"
     print("Diagnostic run", run, flush=True)
     results = {}
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -327,11 +361,7 @@ def main():
                     print(row["counters"])
     finally:
         save(run / "summary.json", results)
-        with tarfile.open(archive, "w:gz") as tar:
-            for path in sorted(run.rglob("*")):
-                if path.is_file() and path.suffix in {".asc", ".csv", ".log", ".json"} and path.name != "trace.json":
-                    tar.add(path, arcname=path.relative_to(run))
-        print("Return this archive", archive, flush=True)
+        package_results(run)
     if any(row["status"] == "failed" for row in results.values()) or not any(
         row["status"] in ("measured", "lowered") for row in results.values()
     ):

@@ -1,1 +1,2 @@
-python .tilelang-harness/bf16-to-fp8-8192/explore.py --variants V0 V1
+python .tilelang-harness/bf16-to-fp8-8192/explore.py \
+    --split-archive <existing-results>.tar.gz
