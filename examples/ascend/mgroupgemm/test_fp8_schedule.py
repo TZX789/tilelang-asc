@@ -54,6 +54,26 @@ def test_dynamic_m_and_groups_reuse_kernels(npu_device, monkeypatch):
     print("[reuse] dynamic M and G share one GEMM and one scale kernel PASS")
 
 
+def test_grouped_sf_trailing_padding(npu_device):
+    """Check the packed rows directly, including a full interval after the final group."""
+    if api._num_cores(npu_device) != 28:
+        pytest.skip("The optimized schedule requires 28 Cube cores")
+    pack = api.build_grouped_sf(4096, 48, 56)
+    for ends in ([129], [0, 17, 256, 385, 512]):
+        bounds, aligned = _group_bounds(ends)
+        m = aligned + 256
+        a = torch.full((m, 48), float("nan"))
+        expected = torch.zeros((24, m), dtype=torch.int16)
+        for start, end in bounds:
+            a[start:end] = 1.0
+            expected[:, start:end] = 0x7F7F  # Two UE8M0 unit scales.
+        b = torch.ones((len(ends), 4096, 48), device=npu_device)
+        sa = torch.full_like(expected, -1, device=npu_device)
+        sb = torch.empty((len(ends), 24, 4096), dtype=torch.int16, device=npu_device)
+        pack(a.to(npu_device), b, torch.tensor(ends, dtype=torch.int32, device=npu_device), sa, sb)
+        torch.testing.assert_close(sa.cpu(), expected, rtol=0, atol=0)
+
+
 @pytest.mark.parametrize("label,ragged", [
     ("fp8-m1024-g1", [789]),
     ("fp8-m8k-g8", [17, 256, 1535, 3050, 4096, 5090, 6160, 8192]),

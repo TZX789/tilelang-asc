@@ -1,5 +1,19 @@
 {
-  "status": "Dynamic M and G passed on Ascend. The fixed 56-AIV grid missed the 1K speed target. A runtime grid cap is pending device verification.",
+  "status": "The dynamic grid passed all three comparisons. The shorter group lookup is pending device verification.",
+  "group_lookup": {
+    "reference_log": "fp8-20261215-175509.log",
+    "reference_revision": "f2d57b69",
+    "reference_pytest_us": {
+      "fp8-m1024-g1": {"tilelang": 28.130, "ops": 28.246, "wins": 4},
+      "fp8-m8k-g8": {"tilelang": 153.995, "ops": 156.710, "wins": 5},
+      "fp8-m32k-g8": {"tilelang": 565.670, "ops": 596.260, "wins": 5}
+    },
+    "reference_harness": {"run": "20261215T175800Z-p805090", "promoted": true, "clocks_verified": false, "max_abs": 0},
+    "evidence": "1K reached 60.59% of nominal Cube peak. In the generated packer each of the eight A tiles reads ends[0] in the loop and again for the valid count before issuing the A DMA. B tiles do no search. The margin was 0.116 us across five rounds, with one loss.",
+    "hypothesis": "Cap the search at the final group. This removes one iteration for G=1 and the extra guard for all G. Savings are limited to the exposed lookup latency on A tiles and could be hidden by the B tiles. Keep the GEMM and grid identical.",
+    "offline_check": "The generated scalar code matched 38,889,120 tile counts across 16,256 layouts with G=1 through 127. The new padding test passed with that code and CPU packing. Ascend lowering reused one packer and one GEMM in 16 calls. The GEMM and SIMD sources and dynamic launch grid were unchanged. The local GEMM scheduler used its topological fallback.",
+    "device_check": "Repeat 20 alternating rounds of the same three native comparisons. Check the 1K joint-pack-only and combined timings against 29.518 and 28.220 us. Keep the promoted revision if the win is not repeatable."
+  },
   "dynamic_packing_grid": {
     "reference_log": "fp8-20261215-174535.log",
     "reference_pytest_us": {

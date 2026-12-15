@@ -49,19 +49,18 @@ def build_grouped_sf(n, cols, blocks):
                 valid = T.alloc_var("int32", init=rows)
                 if tile < a_tiles:
                     T.copy(a[base : base + rows, :], src[:, :cols], l2_cache_ctrl="NOTALLOC_KEEP")
-                    # Each aligned interval belongs to at most one group. Search
-                    # from its start so the second half can be entirely padding.
+                    # Search from the aligned interval start, even for its padded
+                    # second half. Cap at the last group so G=1 skips the loop.
+                    # Beyond the last end the clamped row count is already zero.
                     lo = T.alloc_var("int32", init=0)
-                    hi = T.alloc_var("int32", init=g)
+                    hi = T.alloc_var("int32", init=g - 1)
                     while lo < hi:
                         mid = (lo + hi) // 2
                         if ends[mid] <= base // MK_ALIGNMENT * MK_ALIGNMENT:
                             lo = mid + 1
                         else:
                             hi = mid
-                    valid = 0
-                    if lo < g:
-                        valid = T.max(0, T.min(rows, ends[lo] - base))
+                    valid = T.max(0, T.min(rows, ends[lo] - base))
                 else:
                     T.copy(b[group, col : col + rows, :], src[:, :cols], l2_cache_ctrl="NOTALLOC_KEEP")
                 with T.SimdVF():
