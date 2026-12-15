@@ -39,9 +39,13 @@ def test_dynamic_m_and_groups_reuse_kernels(npu_device, monkeypatch):
         [256],
         [0] * 7 + [256],
         [256 * i for i in range(1, 9)],
+        [17, 256, 509],  # One full wave, then four tiles shared by eight cores.
         [1024],
         [129, 256, 1024],
         [512, 1024],
+        [1024, 1281, 1536],  # Twelve split tiles and a trailing empty group.
+        [1792],  # Exactly four full waves.
+        [2304],  # Small remainder after five waves stays wide.
         [3072],  # Exactly 56 scale tiles.
         [3328],  # 58 scale tiles, so two AIVs need a second iteration.
     )
@@ -92,6 +96,11 @@ def test_fp8_schedule(label, ragged, npu_device):
         return d.cpu().float()
 
     torch.testing.assert_close(run(), case["expected"], rtol=0, atol=0)
+    if label == "fp8-m1024-g1":
+        # Keep the allocation and JIT entry fixed while changing the final
+        # wave from split to wide. Only the first 768 rows are scheduled.
+        ends.fill_(768)
+        torch.testing.assert_close(run()[:768], case["expected"][:768], rtol=0, atol=0)
     bounds, m = _group_bounds(ragged)
     assert m == case["m_alloc"]
     rng = torch.Generator().manual_seed(23)

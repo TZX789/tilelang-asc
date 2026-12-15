@@ -1,5 +1,18 @@
 {
-  "status": "The dynamic grid passed all three comparisons. The shorter group lookup is pending device verification.",
+  "status": "The shorter lookup passed correctness but lost 19 of 20 rounds on 1K. Final-wave splitting is pending device verification.",
+  "final_wave": {
+    "reference_log": "fp8-20261215-181730.log",
+    "reference_revision": "23f405a7",
+    "reference_pytest_us": {
+      "fp8-m1024-g1": {"tilelang": 28.329, "ops": 28.236, "wins": 1},
+      "fp8-m8k-g8": {"tilelang": 154.064, "ops": 156.682, "wins": 20},
+      "fp8-m32k-g8": {"tilelang": 565.660, "ops": 596.385, "wins": 20}
+    },
+    "evidence": "All six correctness and reuse tests passed. No formal promotion. At 1K, combined measured 28.368 us with 89.6% MTE2 and 78.7% MAD activity. Wide measured 28.508 us with 78.3% MTE2 and 84.6% MAD. Peak utilization was 60.16% in pytest. The counters alone cannot identify stalls.",
+    "hypothesis": "Keep two complete waves wide and split only the last eight tiles at 1K. This reduces logical operand transfers from 72 to 51 MiB with five 256x128 outputs on the busiest core. The 29.2% traffic reduction is an upper bound for a pure bandwidth model. Cache reuse and scheduler overhead can mask the gain.",
+    "offline_check": "Ascend source lowering reused one GEMM and one packer in 16 calls. Host execution of generated indexing and store predicates verified 6642 layouts, including each aligned M and G=1..127. The 1K case used 56 wide and 16 half tiles, while both G=8 cases stayed wide. CPU matrix math with the generated mapping passed the 1K scale and changed-end checks. The local Z3 scheduler fell back to topological order. Hardware timing remains unverified.",
+    "device_check": "Keep the packer unchanged. Run the six correctness tests and 20 alternating rounds on all three cases. Compare the combined and combined-wide diagnostics. The 1K reference needs a saving above 0.093 us to win and about 0.647 us to reach 1.02x."
+  },
   "group_lookup": {
     "reference_log": "fp8-20261215-175509.log",
     "reference_revision": "f2d57b69",

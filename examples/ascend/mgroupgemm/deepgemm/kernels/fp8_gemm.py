@@ -74,15 +74,10 @@ def _build_kernel(
     }[gemm_type]
     scheduler_kwargs = dict(block_m=BLOCK_M, block_n=BLOCK_N, num_cores=config.num_blocks, shape_m=shape_m, shape_n=shape_n)
     if config.adaptive_n:
-        assert m_grouped and BLOCK_N == 2 * MAD_N and n % BLOCK_N == 0 and config.num_blocks % 2 == 0
-        # Each pair walks the same full-tile grid and owns opposite N halves.
-        # An odd number of half-waves saves one half-wave. Require at least
-        # 10% less work on the busiest core to justify loading A twice.
+        assert m_grouped and BLOCK_M == MK_ALIGNMENT and BLOCK_N == 2 * MAD_N
+        assert n % BLOCK_N == 0 and config.num_blocks % 2 == 0
         pairs = config.num_blocks // 2
-        tiles = (shape_m // BLOCK_M) * (n // BLOCK_N)
-        half_waves = T.ceildiv(tiles, pairs)
-        split_n = (half_waves < 10) & (half_waves % 2 == 1)
-        scheduler_kwargs["num_cores"] = T.Select(split_n, pairs, config.num_blocks)
+        assert n // BLOCK_N > pairs  # The first nonempty wave always runs wide.
     if num_groups is not None:
         scheduler_kwargs["num_groups"] = num_groups
     if k_grouped:
@@ -166,9 +161,18 @@ def _build_kernel(
             if accumulate:
                 T.set_atomic("add", out_dtype)
             if config.adaptive_n:
-                scheduler.init(T.Select(split_n, block_idx // 2, block_idx))
-            else:
-                scheduler.init(block_idx)
+                # Aligned group starts make the last end sufficient, including
+                # empty groups and allocations with extra trailing padding.
+                scheduled_m = T.ceildiv(grouped_layout[num_groups - 1], BLOCK_M)
+                tiles = scheduled_m * (n // BLOCK_N)
+                full_waves = tiles // config.num_blocks
+                tail = tiles % config.num_blocks
+                # Only pair cores when the tail fits in one half-width wave
+                # and saves at least 10% of the busiest core's MAD work.
+                split_wave = T.alloc_var(
+                    "int32", init=T.Select((full_waves < 5) & (tail > 0) & (tail <= pairs), full_waves, -1)
+                )
+            scheduler.init(block_idx)
             while scheduler.valid():
                 if batched:
                     batch_idx = scheduler.batch()
@@ -184,6 +188,7 @@ def _build_kernel(
                 num_k_blocks = T.ceildiv(effective_k, BLOCK_K)
                 if config.adaptive_n:
                     m_idx, tile_n, actual_m, _ = scheduler.tile()
+                    split_n = scheduler.current_iter == split_wave
                     n_idx = tile_n + T.Select(split_n, (block_idx % 2) * MAD_N, 0)
                     actual_n = T.Select(split_n, MAD_N, BLOCK_N)
                 else:
@@ -242,6 +247,10 @@ def _build_kernel(
                     gm_bias=gm_bias,
                     bias_ub=bias_ub if epilogue_kind == "bias" else None,
                 )
+                if config.adaptive_n:
+                    # Keep the 28-tile stride. Adjacent cores visit the same
+                    # parent tile only on the last wave, taking opposite halves.
+                    scheduler.core_id[0] = T.Select(scheduler.current_iter + 1 == split_wave, block_idx // 2, block_idx)
                 scheduler.next_block()
             if accumulate:
                 T.set_atomic_none()
