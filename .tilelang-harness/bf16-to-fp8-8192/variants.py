@@ -1,4 +1,4 @@
-"""Two launch types crossed with two FP32 clamp implementations."""
+"""BF16 cast diagnostics on 56 AIVs. V4–V7 retain V1's mixed launch and min/max clamp."""
 
 import tilelang.ascend.language as T
 
@@ -8,26 +8,31 @@ from examples.ascend.example_bf16_to_fp8_8192 import make_cast
 def make_variant(name):
     if name == "V0":
         return make_cast()
-    if name not in ("V1", "V2", "V3"):
+    if name not in ("V1", "V2", "V3", "V4", "V5", "V6", "V7"):
         raise ValueError(name)
-    mixed = name == "V1"
-    minmax = name in ("V1", "V3")
+    mixed = name not in ("V2", "V3")
+    minmax = name != "V2"
+    tile_rows = 4 if name in ("V5", "V6") else 2
+    load_policy = "NOTALLOC_KEEP" if name in ("V4", "V6") else "NORMAL_FV"
+    steps = 7168 // (56 * tile_rows)
+    # V7 walks the 128 consecutive rows owned by each AIV. Other variants
+    # distribute consecutive tiles to adjacent AIVs on every step.
+    step_stride, worker_stride = (1, steps) if name == "V7" else (56, 1)
 
     @T.macro
     def stream(A, B, worker):
-        src = T.alloc_shared((2, 8192), T.bfloat16)
-        dst = T.alloc_shared((2, 8192), T.float8_e4m3fn)
-        # 3584 two-row tiles divide evenly across 56 AIVs.
-        for step in T.Pipelined(7168 // (56 * 2), num_stages=3, annotations={"enable_offset": True}):
-            row = (step * 56 + worker) * 2
-            T.copy(A[row : row + 2, :], src)
+        src = T.alloc_shared((tile_rows, 8192), T.bfloat16)
+        dst = T.alloc_shared((tile_rows, 8192), T.float8_e4m3fn)
+        for step in T.Pipelined(steps, num_stages=3, annotations={"enable_offset": True}):
+            row = (step * step_stride + worker * worker_stride) * tile_rows
+            T.copy(A[row : row + tile_rows, :], src, l2_cache_ctrl=load_policy)
             with T.SimdVF():
                 if minmax:
                     mask = T.simd.pset(32)
                 else:
                     lo = T.simd.vdup(-448.0, "float32")
                     hi = T.simd.vdup(448.0, "float32")
-                for r in range(2):
+                for r in range(tile_rows):
                     for i in range(128):
                         x = T.simd.vld(src[r, i * 64], dist="UNPK_B16")
                         f = T.simd.vcvt(x, "float32", part=0)
@@ -39,7 +44,7 @@ def make_variant(name):
                             clipped = T.simd.vsel(hi, lower, T.simd.vcmp(f, hi, op="gt"))
                         y = T.simd.vcvt(clipped, "float8_e4m3fn", round="ROUND_R", sat=True)
                         T.simd.vsts(dst[r, i * 64], y, dist="PK4_B32")
-            T.copy(dst, B[row : row + 2, :])
+            T.copy(dst, B[row : row + tile_rows, :])
 
     @T.prim_func
     def cast_trial(A: T.Tensor((7168, 8192), T.bfloat16), B: T.Tensor((7168, 8192), T.float8_e4m3fn)):

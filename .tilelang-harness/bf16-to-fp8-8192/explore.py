@@ -4,6 +4,7 @@ import argparse
 import csv
 import hashlib
 import json
+from math import prod
 import os
 from pathlib import Path
 import shutil
@@ -23,7 +24,8 @@ if (RUNTIME / "targets").is_dir():
     os.environ["TILELANG_HARNESS_TARGETS_DIR"] = str(RUNTIME / "targets")
 SPEC = json.loads((HERE / "spec.json").read_text())
 CASE = SPEC["cases"]["matrix"]
-VARIANTS = ("V0", "V1", "V2", "V3")
+VARIANTS = ("V0", "V1", "V2", "V3", "V4", "V5", "V6", "V7")
+DMA_VARIANTS = ("V1", "V4", "V5", "V6", "V7")
 METRICS = ("Memory", "L2Cache", "PipeUtilization")
 EVICTION_FILL = "aclnnInplaceFillScalar_FillAiCpu_Fill"
 
@@ -53,6 +55,20 @@ def summarize(rows):
     return {key: dict(n=len(us), median_us=median(us), min_us=min(us), max_us=max(us),
                       within_target=sum(t <= CASE["max_ms"] * 1000 for t in us))
             for key, us in sorted(groups.items())}
+
+
+def streaming_summary(rows):
+    # Pool the 96 candidate launches over all orders, retaining each cycle's median.
+    samples = [r for r in rows if r["buffers"] == 4 and r["arm"] == "B" and not r["warmup"]]
+    us = [r["us"] for r in samples]
+    latency = median(us)
+    gbps = 3 * prod(CASE["shape"]) / (1000 * latency)
+    target = 1000 * CASE["max_ms"]
+    return dict(n=len(us), median_us=latency, effective_gbps=gbps,
+                nominal_bwu_percent=100 * gbps / SPEC["bandwidth_gbps"],
+                target_us=target, within_target=sum(t <= target for t in us),
+                cycle_medians_us=[median(r["us"] for r in samples if r["cycle"] == cycle)
+                                  for cycle in sorted({r["cycle"] for r in samples})])
 
 
 def match_tasks(result, expected, *, flush, label):
@@ -233,7 +249,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lower-only", action="store_true")
     parser.add_argument("--no-counters", action="store_true")
-    parser.add_argument("--variants", nargs="+", choices=VARIANTS, default=VARIANTS)
+    parser.add_argument("--variants", nargs="+", choices=VARIANTS, default=DMA_VARIANTS,
+                        help="Defaults to V1 and its DMA variants V4 through V7")
     parser.add_argument("--worker", choices=VARIANTS, help=argparse.SUPPRESS)
     parser.add_argument("--out", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--counter-buffers", type=int, choices=(1, 4), help=argparse.SUPPRESS)
@@ -279,6 +296,12 @@ def main():
             else:
                 row["status"] = "measured"
             print(name, row["status"], row.get("accuracy", ""), flush=True)
+            if "continuous" in row.get("timings", {}):
+                stream = streaming_summary(json.loads((out / "continuous.json").read_text()))
+                row["streaming"] = stream
+                print(f"{name} four rotating pairs, {stream['median_us']:.3f} us, "
+                      f"{stream['effective_gbps']:.2f} GB/s, {stream['nominal_bwu_percent']:.2f}% nominal BWU, "
+                      f"{stream['within_target']}/{stream['n']} within target", flush=True)
             for mode, groups in row.get("timings", {}).items():
                 for key, stats in groups.items():
                     if "/ABBA/B_" in key:
