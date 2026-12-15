@@ -1,12 +1,126 @@
-root@44c49407f708:/home/x00933219/tilelang-tzx/tilelang-asc# python examples/ascend/example_bf16_gemm_rowmax_4096x4096x128.py --msprof-op
+root@44c49407f708:/home/x00933219/tilelang-tzx/tilelang-asc# bash '/home/x00933219/tilelang-tzx/tilelang-asc/.tilelang-harness/bf16-to-fp8-8192/run.sh'
+Python 3.12.14
+d3a073967f069f9f34e533a672b2d7b593c508b5
+2026-09-29T23:53:43+08:00 clang version 15.0.5 (clang-5c68a1cb1231 flang-5c68a1cb1231)
+Target: x86_64-unknown-linux-gnu
+Thread model: posix
+InstalledDir: /usr/local/Ascend/cann-current/bin
+msprof: unrecognized option '--version'
+
+Usage:
+      msprof [--options]
+
+This is subcommand for operator optimization situation:
+      op                                Use binary msopprof to operator optimization (msprof op ...)
+
+Options:
+      --output                          <Optional> Specify the directory that is used for storing data results.
+      --application                     <Optional> Specify application path, considering the risk of privilege escalation, please pay attention to
+                                                   the group of the application and confirm whether it is the same as the user currently.
+                                                   [Note] This option will be discarded in later versions.
+                                                   you can try to use: msprof [msprof arguments] <app> [app arguments]
+      --ascendcl                        <Optional> Show acl profiling data, the default value is on.
+      --ge-api                          <Optional> Specify if report GE event, the default value is off. The possible parameters are 'l0', 'l1' or 'off'.
+      --runtime-api                     <Optional> Show runtime api profiling data, the default value is off.
+      --task-time                       <Optional> Show task profiling data, the default value is on. The possible parameters are 'l0', 'l1', 'l2', 'l3', 'on' or 'off'.
+      --aicore-shape                    <Optional> Collect AI Core operator shape data. This option takes effect only when task-time is l0. The possible values are 'on' and 'off', and the default value is off.
+      --task-tsfw                       <Optional> Specify the start of collection of ts management data, the default value is off.
+      --task-memory                     <Optional> Show the memory usage of the operator, the default value is off. The possible parameters are 'on' or 'off'.
+      --ai-core                         <Optional> Turn on / off the ai core profiling, the default value is on when collecting app Profiling.
+      --aic-mode                        <Optional> Set the aic profiling mode to task-based or sample-based.
+                                                   In task-based mode, profiling data will be collected by tasks.
+                                                   In sample-based mode, profiling data will be collected in a specific interval.
+                                                   The default value is task-based in AI task mode, sample-based in system mode.
+      --aic-freq                        <Optional> The aic sampling frequency in hertz, the default value is 100 Hz, the range is 1 to 100 Hz.
+      --environment                     <Optional> User app custom environment variable configuration.
+      --sys-period                      <Optional> Set total sampling period of system profiling in seconds.
+      --sys-devices                     <Optional> Specify the profiling scope by device ID when collect sys profiling.The value is all or ID list (split with ',').
+      --msproftx                        <Optional> Show msproftx and mstx data, the default value is off.
+      --mstx-domain-include             <Optional> Choose to only include mstx events from a comma separated list of domains;
+                                                   `default` filters the mstx default domain;
+                                                   The switch is only applicable when parameter msproftx is set to on;
+                                                   The switch cannot be set with mstx-domain-exclude at the same time.
+      --mstx-domain-exclude             <Optional> Choose to exclude mstx events from a comma separated list of domains;
+                                                   `default` excludes the mstx default domain;
+                                                   The switch is only applicable when parameter msproftx is set to on;
+                                                   The switch cannot be set with mstx-domain-include at the same time.
+      --storage-limit                   <Optional> Specify the output directory volume. range 200MB ~ 4294967295MB.
+      --hccl                            <Optional> Show hccl profiling data, the default value is off. [Note] This option will be discarded in later versions.
+      --model-execution                 <Optional> Show ge model execution profiling data, the default value is off. [Note] This option will be discarded in later versions.
+      --aic-metrics                     <Optional> The aic metrics groups, include ArithmeticUtilization, PipeUtilization, Memory, MemoryL0, ResourceConflictRatio, MemoryUB, L2Cache.
+                                                   the default value is PipeUtilization.
+      --python-path                     <Optional> Specify the python interpreter path that is used for analysis, please ensure the python version is 3.7.5 or later.
+      --parse                           <Optional> Switch for using msprof to parse collecting data, the default value is off.
+      --query                           <Optional> Switch for using msprof to query collecting data, the default value is off.
+      --export                          <Optional> Switch for using msprof to export collecting data, the default value is off.
+      --clear                           <Optional> Switch for using msprof to analyze or export data in clear mode, the default value is off.
+      --analyze                         <Optional> Switch for using msprof to analyze collecting data, the default value is off.
+      --rule                            <Optional> Switch specified rule for using msprof to analyze collecting data, include communication, communication_matrix.
+                                                   the default value is communication,communication_matrix.
+      --iteration-id                    <Optional> The export iteration id, only used when argument export is on, the default value is 1.
+      --model-id                        <Optional> The export model id, only used when argument export is on, msprof will export minimum accessible model by default.
+      --summary-format                  <Optional> The export summary file format, only used when argument export is on, include csv, json, the default value is csv.
+      --type                            <Optional> The export type, only used when argument `export` is on 
+                                                   or when collecting data, include text, db.
+                                                   the default value is text(which will also export the database).
+      --reports                         <Optional> Specify the path that is used for controlling the export scope of collecting results
+      --aicpu                           <Optional> Show aicpu profiling data, the default value is off.
+      --sys-hardware-mem                <Optional> QOS, HBM, LLC, SOC and mem acquisition switch, optional on / off, the default value is off.
+      --sys-hardware-mem-freq           <Optional> QOS, HBM, LLC, SOC and mem acquisition frequency, range 1 ~ 10000 for QOS and SOC, 1 ~ 100 for HBM, LLC and mem, the default value is 50, unit Hz.
+      --sys-mem-serviceflow             <Optional> The qos serviceflow group, based on user customized.
+      --llc-profiling                   <Optional> The llc profiling groups, include read, write. the default value is read.
+      --sys-cpu-profiling               <Optional> The CPU acquisition switch, optional on / off,the default value is off.
+      --sys-cpu-freq                    <Optional> The cpu sampling frequency in hertz. the default value is 50 Hz, the range is 1 to 50 Hz.
+      --sys-profiling                   <Optional> The System CPU usage and system memory acquisition switch,the default value is off.
+      --sys-sampling-freq               <Optional> The sys sampling frequency in hertz. the default value is 10 Hz, the range is 1 to 10 Hz.
+      --sys-pid-profiling               <Optional> The CPU usage of the process and the memory acquisition switch of the process,the default value is off.
+      --sys-pid-sampling-freq           <Optional> The pid sampling frequency in hertz. the default value is 10 Hz, the range is 1 to 10 Hz.
+      --sys-io-profiling                <Optional> UB acquisition switch, the default value is off.
+      --sys-io-sampling-freq            <Optional> UB acquisition frequency, range 1 ~ 100, the default value is 100, unit Hz.
+      --instr-profiling                 <Optional> Show instr profiling data, the default value is off.
+      --sys-interconnection-profiling   <Optional> PCIE, CCU, SIO and UB acquisition switch, the default value is off.
+      --sys-interconnection-freq        <Optional> PCIE, CCU, SIO and UB acquisition frequency, range 1 ~ 50, the default value is 50, unit Hz.
+      --dvpp-profiling                  <Optional> DVPP acquisition switch, the default value is off.
+      --dvpp-freq                       <Optional> DVPP acquisition frequency, range 1 ~ 100, the default value is 50, unit Hz.
+      --l2                              <Optional> L2 Cache and SMMU acquisition switch. The default value is off.
+      --npu-events                      <Optional> Customize soc pmu parameters for collection. The input is hexadecimal number starting with 0x. Maximum of 8 parameters can be received for MATA and SMMU. 4 parameters for NOC.
+      --host-sys                        <Optional> The host-sys data type, include cpu, mem, disk, network, osrt, numa, threads-sync, cache
+      --host-sys-pid                    <Optional> Set the PID of the app process for which you want to collect performance data.
+      --host-sys-usage                  <Optional> The host-sys-usage data type, include cpu, mem.(full-platform)
+      --host-sys-usage-freq             <Optional> The sampling frequency in hertz. the default value is 50 Hz the range is 1 to 50 Hz.
+      --task-block                      <Optional> Show task block profiling data, the default value is off.The possible parameters are 'all', 'on', 'off'.
+      --sys-lp                          <Optional> Open low power profiling data config, the default value is on.
+      --sys-lp-freq                     <Optional> Config low power frequency, the default value is 100Hz, the range is 1 to 100Hz.
+      --dynamic                         <Optional> Dynamic profiling switch, the default value is off.
+      --pid                             <Optional> Dynamic profiling pids of the target processes
+      --delay                           <Optional> Collect start delay time in seconds, range 1 ~ 4294967295s.
+      --duration                        <Optional> Collection duration in seconds, range 1 ~ 4294967295s.
+      --help                            <Optional> help message.
+8fae62a8071b7dcad7a8fa9eb671eb47a226af46cc004627f490e6e7aab6c803  .tilelang-harness/bf16-to-fp8-8192/baseline.py
+39c0c0f60db47b07102aba20c1249896b55402bed197fbcf2a9ad3f47721cfc2  .tilelang-harness/bf16-to-fp8-8192/bench.py
+654a91e2243cd4c87bc6ba7e7c15d393a0408dac7ea744b76c6506c075876ea8  .tilelang-harness/bf16-to-fp8-8192/candidate.py
+386873df905a9c012f5ef87c5b6910010442ebc675538922dc0f5d6f0ce33599  .tilelang-harness/bf16-to-fp8-8192/preflight.py
+516cf5764cb3fd58fc568294d954808980ee53cecb2221886def95b40c003edb  .tilelang-harness/bf16-to-fp8-8192/spec.json
+c3a9e5aeb1f9d4db4f0ef20ffd977112dde8ee63ecd0ba39f7762896254ce851  examples/ascend/example_bf16_to_fp8_8192.py
 grep: write error: Broken pipe
+Environment {'ok': True, 'python': '3.12.14', 'platform': 'Linux-5.4.0-144-generic-x86_64-with-glibc2.35', 'torch_npu': True, 'npu_available': True, 'device_count': 8, 'cann_home': '/usr/local/Ascend/cann-current', 'msprof_available': True, 'reason': None, 'device': 'Ascend950PR_9579', 'runtime_version': '2.10.0'} torch 2.10.0+cpu
+Device _NPUDeviceProperties(name='Ascend950PR_9579', total_memory=126208MB, cube_core_num=28, vector_core_num=56, uuid=cc08d80a-d200-0000-0000-00c6a2600000, L2_cache_size=128MB)
 Loading tilelang libs from dev root: /home/x00933219/tilelang-tzx/tilelang-asc/build
-2026-12-12 16:52:44  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `kernel` with `out_idx=None`
-2026-12-12 16:52:47  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `kernel`
+TileLang 0.1.15+cuda.gitd3a07396 /home/x00933219/tilelang-tzx/tilelang-asc/tilelang/__init__.py
+candidate lowered
+baseline lowered
+2026-12-15 11:03:26  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `bf16_to_fp8` with `out_idx=None`
+2026-12-15 11:03:28  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `bf16_to_fp8`
 Traceback (most recent call last):
-  File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/example_bf16_gemm_rowmax_4096x4096x128.py", line 227, in <module>
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/.tilelang-harness/bf16-to-fp8-8192/preflight.py", line 60, in <module>
     main()
-  File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/example_bf16_gemm_rowmax_4096x4096x128.py", line 212, in main
-    bench.verify_correctness(kernel, device, output_dtype=torch.float16)
-TypeError: verify_correctness() got an unexpected keyword argument 'output_dtype'
-[ERROR] 2026-12-12-16:52:48 (PID:515978, Device:-1, RankID:-1) ERR99999 UNKNOWN applicaiton exception
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/.tilelang-harness/bf16-to-fp8-8192/preflight.py", line 47, in main
+    print(name, "accuracy", case.check(fn))
+                            ^^^^^^^^^^^^^^
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/.tilelang-harness/bf16-to-fp8-8192/bench.py", line 52, in check
+    return compare(b.view(torch.uint8).cpu(), expected)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: copy_between_host_and_device_opapi:../torch_npu/csrc/aten/ops/op_api/CopyKernelOpApi.cpp:57 NPU function error: device error type 3, error code is 507015
+[ERROR] 2026-12-15-11:03:28 (PID:658211, Device:0, RankID:-1) ERR00100 PTA call acl api failed
+
+Results archive: /home/x00933219/tilelang-tzx/tilelang-asc/bf16-to-fp8-8192-results-20261215T110320Z-658199.tar.gz

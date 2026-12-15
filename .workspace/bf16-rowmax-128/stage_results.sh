@@ -38,7 +38,7 @@ else
 fi
 
 files=()
-for name in summary.txt per_core.csv trace.json.gz waits.json waits.md kernel.asc tl_kernel.asc; do
+for name in summary.txt per_core.csv waits.md kernel.asc ; do
     found=false
     case $name in
         summary.txt|per_core.csv) dirs=(.) ;;
