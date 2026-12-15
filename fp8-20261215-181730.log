@@ -1,0 +1,459 @@
+grep: write error: Broken pipe
+============================= test session starts ==============================
+platform linux -- Python 3.12.14, pytest-9.1.1, pluggy-1.6.0 -- /usr/local/python3.12.14/bin/python
+cachedir: .pytest_cache
+rootdir: /home/x00933219/tilelang-tzx/tilelang-asc/examples
+configfile: pytest.ini
+plugins: durations-1.9.0, xdist-3.8.0, timeout-2.5.0, platformdirs-4.12.4, anyio-4.15.1
+collecting ... grep: write error: Broken pipe
+collected 6 items
+
+test_fp8_schedule.py::test_dynamic_m_and_groups_reuse_kernels 2026-12-15 18:17:42  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `pack_grouped_sf` with `out_idx=None`
+2026-12-15 18:17:50  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `pack_grouped_sf`
+[reuse] dynamic M and G share one GEMM and one scale kernel PASS
+PASSED
+test_fp8_schedule.py::test_grouped_sf_trailing_padding PASSED
+test_fp8_schedule.py::test_fp8_schedule[fp8-m1024-g1-ragged0] [oracle] fp8-m1024-g1 exact unit + nonuniform scales and changed psums PASS
+PASSED
+test_fp8_schedule.py::test_fp8_schedule[fp8-m8k-g8-ragged1] [oracle] fp8-m8k-g8 exact unit + nonuniform scales and changed psums PASS
+PASSED
+test_fp8_schedule.py::test_fp8_schedule[fp8-m32k-g8-ragged2] [oracle] fp8-m32k-g8 exact unit + nonuniform scales and changed psums PASS
+PASSED
+test_fp8_schedule.py::test_fp8_schedule[fp8-scale-reuse-ragged3] [oracle] fp8-scale-reuse exact unit + nonuniform scales and changed psums PASS
+PASSED
+
+===================================================== fixture duration top =====================================================
+total          name                                                                            num med            max           
+0:00:00.000530 grand total                                                                      10 0:00:00.000033 0:00:00.000226
+==================================================== test call duration top ====================================================
+total          name                                                                            num med            max           
+0:00:10.340303 ascend/mgroupgemm/test_fp8_schedule.py::test_dynamic_m_and_groups_reuse_kernels   1 0:00:10.340303 0:00:10.340303
+0:00:01.700974 ascend/mgroupgemm/test_fp8_schedule.py::test_fp8_schedule                         4 0:00:00.406433 0:00:00.851528
+0:00:00.019351 ascend/mgroupgemm/test_fp8_schedule.py::test_grouped_sf_trailing_padding          1 0:00:00.019351 0:00:00.019351
+0:00:12.060627 grand total                                                                       6 0:00:00.406433 0:00:10.340303
+=================================================== test setup duration top ====================================================
+total          name                                                                            num med            max           
+0:00:00.001228 grand total                                                                       6 0:00:00.000194 0:00:00.000284
+================================================== test teardown duration top ==================================================
+total          name                                                                            num med            max           
+0:00:00.000533 grand total                                                                       6 0:00:00.000080 0:00:00.000147
+============================== 6 passed in 16.85s ==============================
+============================= test session starts ==============================
+platform linux -- Python 3.12.14, pytest-9.1.1, pluggy-1.6.0 -- /usr/local/python3.12.14/bin/python
+cachedir: .pytest_cache
+rootdir: /home/x00933219/tilelang-tzx/tilelang-asc/examples
+configfile: pytest.ini
+plugins: durations-1.9.0, xdist-3.8.0, timeout-2.5.0, platformdirs-4.12.4, anyio-4.15.1
+collecting ... grep: write error: Broken pipe
+collected 6 items / 3 deselected / 3 selected
+
+test_mgroupgemm_baseline.py::test_mgroupgemm_perf_vs_grouped_matmul[mgbl_fp8-m8k-g8] [WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_[baseline-probe] 命中入口: torch.ops.npu.npu_grouped_matmul
+  schema args: ['x', 'weight', 'bias', 'scale', 'offset', 'antiquant_scale', 'antiquant_offset', 'per_token_scale', 'group_list', 'activation_input', 'activation_quant_scale', 'activation_quant_offset', 'split_item', 'group_type', 'group_list_type', 'act_type', 'tuning_config', 'output_dtype', 'x_dtype', 'weight_dtype', 'scale_dtype', 'per_token_scale_dtype']
+[baseline] mgbl_fp8-m8k-g8 torch.ops.npu.npu_grouped_matmul [w3(g,K,N) [fp8-3Dw+pc-scale]]: 分组对照 PASS
+  round 1/20: tilelang 154.132 us | ops 156.636 us
+  round 2/20: tilelang 153.945 us | ops 156.692 us
+  round 3/20: tilelang 153.970 us | ops 156.698 us
+  round 4/20: tilelang 154.028 us | ops 156.613 us
+  round 5/20: tilelang 154.063 us | ops 156.710 us
+  round 6/20: tilelang 154.125 us | ops 156.609 us
+  round 7/20: tilelang 154.133 us | ops 156.708 us
+  round 8/20: tilelang 154.027 us | ops 156.537 us
+  round 9/20: tilelang 154.251 us | ops 156.657 us
+  round 10/20: tilelang 154.064 us | ops 156.603 us
+  round 11/20: tilelang 153.998 us | ops 156.619 us
+  round 12/20: tilelang 153.941 us | ops 156.687 us
+  round 13/20: tilelang 154.141 us | ops 156.677 us
+  round 14/20: tilelang 153.995 us | ops 156.622 us
+  round 15/20: tilelang 154.204 us | ops 156.729 us
+  round 16/20: tilelang 154.095 us | ops 156.736 us
+  round 17/20: tilelang 154.135 us | ops 156.644 us
+  round 18/20: tilelang 154.120 us | ops 156.687 us
+  round 19/20: tilelang 154.020 us | ops 156.749 us
+  round 20/20: tilelang 154.041 us | ops 156.728 us
+[perf][tilelang] mgroupgemm_mgbl_fp8-m8k-g8: 154.064 us | 669.1 TFLOPS
+[perf][ops-transformer] mgroupgemm_mgbl_fp8-m8k-g8: 156.682 us | 657.9 TFLOPS (torch.ops.npu.npu_grouped_matmul)
+[perf][compare] mgroupgemm_mgbl_fp8-m8k-g8: ops/tilelang = 1.02x (tilelang faster)
+PASSED
+test_mgroupgemm_baseline.py::test_mgroupgemm_perf_vs_grouped_matmul[mgbl_fp8-m32k-g8] mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support featur[baseline] mgbl_fp8-m32k-g8 torch.ops.npu.npu_grouped_matmul [w3(g,K,N) [fp8-3Dw+pc-scale]]: 分组对照 PASS
+  round 1/20: tilelang 565.654 us | ops 596.387 us
+  round 2/20: tilelang 565.698 us | ops 596.374 us
+  round 3/20: tilelang 565.822 us | ops 596.365 us
+  round 4/20: tilelang 565.664 us | ops 596.419 us
+  round 5/20: tilelang 565.592 us | ops 596.318 us
+  round 6/20: tilelang 565.636 us | ops 596.442 us
+  round 7/20: tilelang 565.594 us | ops 596.458 us
+  round 8/20: tilelang 565.686 us | ops 596.273 us
+  round 9/20: tilelang 565.684 us | ops 596.433 us
+  round 10/20: tilelang 565.625 us | ops 596.382 us
+  round 11/20: tilelang 565.665 us | ops 596.370 us
+  round 12/20: tilelang 565.638 us | ops 596.457 us
+  round 13/20: tilelang 565.656 us | ops 596.339 us
+  round 14/20: tilelang 565.745 us | ops 596.379 us
+  round 15/20: tilelang 565.592 us | ops 596.482 us
+  round 16/20: tilelang 565.635 us | ops 596.417 us
+  round 17/20: tilelang 565.562 us | ops 596.382 us
+  round 18/20: tilelang 565.705 us | ops 596.429 us
+  round 19/20: tilelang 565.710 us | ops 596.434 us
+  round 20/20: tilelang 565.686 us | ops 596.318 us
+[perf][tilelang] mgroupgemm_mgbl_fp8-m32k-g8: 565.660 us | 728.9 TFLOPS
+[perf][ops-transformer] mgroupgemm_mgbl_fp8-m32k-g8: 596.385 us | 691.4 TFLOPS (torch.ops.npu.npu_grouped_matmul)
+[perf][compare] mgroupgemm_mgbl_fp8-m32k-g8: ops/tilelang = 1.05x (tilelang faster)
+PASSED
+test_mgroupgemm_baseline.py::test_mgroupgemm_perf_vs_grouped_matmul[mgbl_fp8-m1024-g1] e: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not [baseline] mgbl_fp8-m1024-g1 torch.ops.npu.npu_grouped_matmul [w3(g,K,N) [fp8-3Dw+pc-scale]]: 分组对照 PASS
+  round 1/20: tilelang 28.422 us | ops 28.053 us
+  round 2/20: tilelang 28.301 us | ops 28.229 us
+  round 3/20: tilelang 28.413 us | ops 28.233 us
+  round 4/20: tilelang 28.338 us | ops 28.282 us
+  round 5/20: tilelang 28.489 us | ops 28.310 us
+  round 6/20: tilelang 28.370 us | ops 28.103 us
+  round 7/20: tilelang 28.429 us | ops 28.231 us
+  round 8/20: tilelang 28.203 us | ops 28.187 us
+  round 9/20: tilelang 28.267 us | ops 28.257 us
+  round 10/20: tilelang 28.266 us | ops 28.149 us
+  round 11/20: tilelang 28.268 us | ops 28.306 us
+  round 12/20: tilelang 28.332 us | ops 28.273 us
+  round 13/20: tilelang 28.437 us | ops 28.317 us
+  round 14/20: tilelang 28.293 us | ops 28.273 us
+  round 15/20: tilelang 28.366 us | ops 28.248 us
+  round 16/20: tilelang 28.274 us | ops 28.239 us
+  round 17/20: tilelang 28.326 us | ops 28.207 us
+  round 18/20: tilelang 28.352 us | ops 28.275 us
+  round 19/20: tilelang 28.302 us | ops 28.211 us
+  round 20/20: tilelang 28.316 us | ops 28.181 us
+[perf][tilelang] mgroupgemm_mgbl_fp8-m1024-g1: 28.329 us | 454.8 TFLOPS
+[perf][ops-transformer] mgroupgemm_mgbl_fp8-m1024-g1: 28.236 us | 456.3 TFLOPS (torch.ops.npu.npu_grouped_matmul)
+[perf][compare] mgroupgemm_mgbl_fp8-m1024-g1: ops/tilelang = 1.00x (ops-transformer faster)
+FAILED
+
+=================================== FAILURES ===================================
+__________ test_mgroupgemm_perf_vs_grouped_matmul[mgbl_fp8-m1024-g1] ___________
+
+cfg = {'label': 'fp8-m1024-g1', 'ends': [1024], 'N': 4096, 'K': 1536, ...}
+npu_device = device(type='npu')
+native_entry = ('torch.ops.npu.npu_grouped_matmul', <OpOverloadPacket(op='npu.npu_grouped_matmul')>, ['x', 'weight', 'bias', 'scale', 'offset', 'antiquant_scale', ...])
+
+    @pytest.mark.parametrize("cfg", _BASELINE_CASES,
+                             ids=[f"mgbl_{c['label']}" for c in _BASELINE_CASES])
+    def test_mgroupgemm_perf_vs_grouped_matmul(cfg, npu_device, native_entry):
+        """tilelang m_grouped_bf16_gemm_nt vs aclnnGroupedMatmulV5 (M 轴分组同数据)."""
+        tag = f"mgbl_{cfg['label']}"
+        if cfg.get("large") and os.environ.get("MGEMM_LARGE") != "1":
+            pytest.skip("设置 MGEMM_LARGE=1 启用 m64k 大点对标")
+        fp8 = bool(cfg.get("fp8", False))
+        built = _build_grouped(cfg, fp8=fp8)
+        m_alloc, N, K = built["m_alloc"], built["N"], built["K"]
+        bounds = built["bounds"]
+        mgs = [e - s for s, e in bounds]
+        m_total = sum(mgs)
+    
+        a = built["a"].to(npu_device)          # tilelang: aligned 打包 [m_alloc, K]
+        b3 = built["b"].to(npu_device)         # [G, N, K]
+        layout = built["layout"].to(npu_device)
+        d_tl = torch.empty((m_alloc, N), dtype=torch.bfloat16, device=npu_device)
+        if fp8:
+            sfa = built["sfa"].to(npu_device)
+            sfb = built["sfb"].to(npu_device)
+    
+            def tl_fn(sfa=sfa, sfb=sfb):
+                return m_grouped_fp8_gemm_nt_contiguous((a, sfa), (b3, sfb), d_tl, layout)
+        else:
+            def tl_fn():
+                return m_grouped_bf16_gemm_nt_contiguous(a, b3, d_tl, layout)
+        tl_fn()
+        torch.npu.synchronize()
+    
+        if native_entry is None:
+            us = _bench_us(tl_fn)
+            print(f"[perf][tilelang] mgroupgemm_{tag}: {us:.3f} us (native 入口未命中, 仅 TL)")
+            pytest.skip("npu_grouped_matmul / grouped_matmul 入口不可用 (见 [baseline-probe])")
+        source, fn, schema_args = native_entry
+    
+        # native 输入: 密集打包 (从同一 tilelang A 按有效行拼接)
+        a_cpu = built["a"]
+        x_dense = torch.cat([a_cpu[s:e] for s, e in bounds if e > s]).contiguous().to(npu_device)
+    
+        call, desc, y = None, None, None
+        errors = []
+        import itertools
+    
+        gl_cumsum = torch.tensor(list(itertools.accumulate(mgs)),
+                                 dtype=torch.int64, device=npu_device)
+        gl_counts = torch.tensor(mgs, dtype=torch.int64, device=npu_device)
+        x_groups = [x_dense[o:o + mg].contiguous() for o, mg in
+                    zip(itertools.accumulate([0] + mgs), mgs)]
+        if fp8:  # native 静态量化 scale: 单位 per-channel / per-tensor 两种形态
+            sfb_groups = [torch.ones(N, dtype=torch.float32, device=npu_device)
+                          for _ in mgs]
+            sfb_3d = [torch.ones(len(mgs), N, dtype=torch.float32, device=npu_device)]
+        else:
+            sfb_groups = sfb_3d = None
+    
+        for vdesc, w3v, w_groups in (
+            ("w3(g,N,K)", b3, [b3[g] for g in range(len(mgs))]),
+            ("w3(g,K,N)", b3.transpose(1, 2).contiguous(),
+             [b3[g].transpose(0, 1).contiguous() for g in range(len(mgs))]),
+        ):
+            for cand, kdesc in _make_calls(fn, x_dense, x_groups, w3v, w_groups,
+                                           gl_cumsum, gl_counts, schema_args,
+                                           fp8=fp8, sfb_groups=sfb_groups, sfb_3d=sfb_3d):
+                try:
+                    out = cand()
+                    torch.npu.synchronize()
+                except Exception as exc:
+                    errors.append(f"{vdesc}[{kdesc}]: {str(exc)[:400]}")
+                    continue
+                got = _as_matrix(out, m_total, N)
+                if got is None:
+                    shapes = (type(out).__name__ if not torch.is_tensor(out)
+                              else tuple(out.shape))
+                    errors.append(f"{vdesc}[{kdesc}]: 输出无法归一为 ({m_total},{N}): {shapes}")
+                    continue
+                call, y, desc = cand, got, f"{vdesc} [{kdesc}]"
+                break
+            if call is not None:
+                break
+    
+        if call is None or y is None:
+            us = _bench_us(tl_fn)
+            print(f"[perf][tilelang] mgroupgemm_{tag}: {us:.3f} us "
+                  f"(native 变体全失败: {' | '.join(errors[:3]) or '签名不可适配'})")
+            pytest.skip(f"{source} 调用适配失败")
+    
+        # 分片对照: native 密集 vs tilelang psum 对齐
+        problems = []
+        doff = 0
+        for (s, e) in bounds:
+            mg = e - s
+            if mg <= 0:
+                continue
+            seg_n = y[doff:doff + mg].float().cpu()
+            seg_t = d_tl[s:e].float().cpu()
+            close = torch.isclose(seg_n, seg_t, rtol=3e-2, atol=3e-2)
+            frac = float(close.float().mean())
+            if frac < 0.995:
+                problems.append(f"group[{s},{e}) fulfill={frac:.4f} "
+                                f"max_abs={(seg_n - seg_t).abs().max():.4g}")
+            doff += mg
+        total_note = "OK" if not problems else "; ".join(problems[:3])
+        print(f"[baseline] {tag} {source} [{desc}]: 分组对照 {'PASS' if not problems else total_note}")
+        if problems:
+            pytest.fail(f"native grouped_matmul vs tilelang 不一致:\n" + "\n".join(problems))
+    
+        rounds = max(1, int(os.environ.get("PERF_ROUNDS") or "1"))
+        tl_times, ops_times = [], []
+        for i in range(rounds):
+            if i % 2 == 0:
+                tl_us, ops_us = _bench_us(tl_fn), _bench_us(call)
+            else:
+                ops_us, tl_us = _bench_us(call), _bench_us(tl_fn)
+            tl_times.append(tl_us)
+            ops_times.append(ops_us)
+            if rounds > 1:
+                print(f"  round {i + 1}/{rounds}: tilelang {tl_us:.3f} us | ops {ops_us:.3f} us")
+        tl = statistics.median(tl_times)
+        ops = statistics.median(ops_times)
+        ratio = ops / tl if tl > 0 else float("inf")
+        verdict = "tilelang faster" if ratio >= 1 else "ops-transformer faster"
+        flops = 2.0 * m_total * N * K
+        print(f"[perf][tilelang] mgroupgemm_{tag}: {tl:.3f} us | "
+              f"{flops / (tl * 1e-6) / 1e12:.1f} TFLOPS")
+        print(f"[perf][ops-transformer] mgroupgemm_{tag}: {ops:.3f} us | "
+              f"{flops / (ops * 1e-6) / 1e12:.1f} TFLOPS ({source})")
+        print(f"[perf][compare] mgroupgemm_{tag}: ops/tilelang = {ratio:.2f}x ({verdict})")
+        assert tl > 0 and ops > 0
+        if os.environ.get("PERF_ASSERT_FASTER") == "1":
+>           assert ratio > 1.0, f"tilelang mgroupgemm 未优于 ops-transformer: {ratio:.2f}x"
+E           AssertionError: tilelang mgroupgemm 未优于 ops-transformer: 1.00x
+E           assert 0.9967460377414437 > 1.0
+
+test_mgroupgemm_baseline.py:335: AssertionError
+=============================== warnings summary ===============================
+../../../../../../../usr/local/python3.12.14/lib/python3.12/site-packages/torch/jit/_script.py:362: 14 warnings
+  /usr/local/python3.12.14/lib/python3.12/site-packages/torch/jit/_script.py:362: DeprecationWarning: `torch.jit.script_method` is deprecated. Please switch to `torch.compile` or `torch.export`.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/x00933219/tilelang-tzx/tilelang-asc/.tilelang-harness/mgroupgemm-fp8/runs/pytest-20261215-181730/comparison.xml -
+======================================================== fixture duration top ========================================================
+total          name                                                                                  num med            max           
+0:00:00.000456 grand total                                                                             5 0:00:00.000118 0:00:00.000215
+======================================================= test call duration top =======================================================
+total          name                                                                                  num med            max           
+0:01:19.065559 ascend/mgroupgemm/test_mgroupgemm_baseline.py::test_mgroupgemm_perf_vs_grouped_matmul   3 0:00:26.902543 0:00:26.942395
+0:01:19.065559 grand total                                                                             3 0:00:26.902543 0:00:26.942395
+====================================================== test setup duration top =======================================================
+total          name                                                                                  num med            max           
+0:00:00.000632 grand total                                                                             3 0:00:00.000222 0:00:00.000228
+===================================================== test teardown duration top =====================================================
+total          name                                                                                  num med            max           
+0:00:00.000266 grand total                                                                             3 0:00:00.000090 0:00:00.000107
+====== 1 failed, 2 passed, 3 deselected, 14 warnings in 83.86s (0:01:23) =======
+support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+grep: write error: Broken pipe
+[env] Ascend950PR_9579 cores=28 torch=2.10.0+cpu torch_npu=2.10.0 tilelang=0.1.15+cpu.gitdf67443a origin=/usr/local/python3.12.14/lib/python3.12/site-packages/tilelang/__init__.py
+[baseline-probe] 命中入口: torch.ops.npu.npu_grouped_matmul
+  schema args: ['x', 'weight', 'bias', 'scale', 'offset', 'antiquant_scale', 'antiquant_offset', 'per_token_scale', 'group_list', 'activation_input', 'activation_quant_scale', 'activation_quant_offset', 'split_item', 'group_type', 'group_list_type', 'act_type', 'tuning_config', 'output_dtype', 'x_dtype', 'weight_dtype', 'scale_dtype', 'per_token_scale_dtype']
+[native] fp8-m1024-g1 torch.ops.npu.npu_grouped_matmul KN fp8-3Dw+pc-scale
+[native] fp8-m8k-g8 torch.ops.npu.npu_grouped_matmul KN fp8-3Dw+pc-scale
+[native] fp8-m32k-g8 torch.ops.npu.npu_grouped_matmul KN fp8-3Dw+pc-scale
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m1024-g1 original-1 31.707 us aic_mad=80.8% aic_scalar=12.0% aic_mte1=33.9% aic_mte2=72.6% aic_fixpipe=32.0% aiv_vec=2.4% aiv_mte2=2.0% aiv_mte3=6.7%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m1024-g1 original-2 31.708 us aic_mad=80.9% aic_scalar=12.3% aic_mte1=33.9% aic_mte2=72.0% aic_fixpipe=32.1% aiv_vec=2.4% aiv_mte2=2.0% aiv_mte3=6.4%
+[noise] fp8-m1024-g1 A/A delta=0.00%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m1024-g1 joint-pack-only 29.602 us aic_mad=80.8% aic_scalar=12.2% aic_mte1=34.0% aic_mte2=72.2% aic_fixpipe=32.0% aiv_vec=1.1% aiv_mte2=2.0% aiv_mte3=6.4%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m1024-g1 gemm-only-change 30.541 us aic_mad=78.9% aic_scalar=11.6% aic_mte1=51.3% aic_mte2=89.8% aic_fixpipe=53.4% aiv_vec=36.2% aiv_mte2=29.8% aiv_mte3=11.2%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m1024-g1 combined-wide 28.508 us aic_mad=84.6% aic_scalar=9.0% aic_mte1=35.3% aic_mte2=78.3% aic_fixpipe=36.7% aiv_vec=17.6% aiv_mte2=31.7% aiv_mte3=11.5%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m1024-g1 combined 28.368 us aic_mad=78.7% aic_scalar=11.8% aic_mte1=51.2% aic_mte2=89.6% aic_fixpipe=53.4% aiv_vec=17.3% aiv_mte2=30.9% aiv_mte3=11.3%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m1024-g1 ops 28.201 us aic_mad=70.4% aic_scalar=37.9% aic_mte1=23.4% aic_mte2=56.2% aic_fixpipe=42.6% aiv_vec=8.1% aiv_mte2=6.3% aiv_mte3=9.2%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m8k-g8 original-1 158.728 us aic_mad=95.8% aic_scalar=6.3% aic_mte1=40.4% aic_mte2=90.3% aic_fixpipe=37.9% aiv_vec=2.2% aiv_mte2=2.2% aiv_mte3=7.4%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m8k-g8 original-2 158.572 us aic_mad=95.8% aic_scalar=6.3% aic_mte1=40.4% aic_mte2=90.3% aic_fixpipe=37.9% aiv_vec=2.2% aiv_mte2=2.2% aiv_mte3=7.5%
+[noise] fp8-m8k-g8 A/A delta=0.10%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m8k-g8 joint-pack-only 155.429 us aic_mad=95.8% aic_scalar=6.3% aic_mte1=40.4% aic_mte2=90.1% aic_fixpipe=37.9% aiv_vec=1.1% aiv_mte2=2.8% aiv_mte3=7.6%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m8k-g8 gemm-only-change 157.763 us aic_mad=96.5% aic_scalar=9.0% aic_mte1=40.5% aic_mte2=91.4% aic_fixpipe=41.3% aiv_vec=41.2% aiv_mte2=44.6% aiv_mte3=15.1%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m8k-g8 combined 154.668 us aic_mad=96.4% aic_scalar=9.0% aic_mte1=40.4% aic_mte2=91.3% aic_fixpipe=41.3% aiv_vec=27.6% aiv_mte2=68.1% aiv_mte3=21.0%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m8k-g8 ops 156.899 us aic_mad=94.8% aic_scalar=32.0% aic_mte1=29.2% aic_mte2=73.4% aic_fixpipe=56.3% aiv_vec=10.2% aiv_mte2=4.5% aiv_mte3=11.7%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m32k-g8 original-1 569.803 us aic_mad=98.9% aic_scalar=5.6% aic_mte1=41.7% aic_mte2=82.4% aic_fixpipe=39.4% aiv_vec=1.0% aiv_mte2=1.2% aiv_mte3=7.1%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m32k-g8 original-2 569.642 us aic_mad=99.0% aic_scalar=5.5% aic_mte1=41.7% aic_mte2=82.4% aic_fixpipe=39.4% aiv_vec=0.9% aiv_mte2=1.2% aiv_mte3=7.1%
+[noise] fp8-m32k-g8 A/A delta=0.03%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m32k-g8 joint-pack-only 566.837 us aic_mad=99.0% aic_scalar=5.5% aic_mte1=41.7% aic_mte2=82.5% aic_fixpipe=39.4% aiv_vec=0.5% aiv_mte2=1.3% aiv_mte3=7.1%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m32k-g8 gemm-only-change 568.531 us aic_mad=99.1% aic_scalar=8.8% aic_mte1=41.6% aic_mte2=82.1% aic_fixpipe=41.9% aiv_vec=53.2% aiv_mte2=64.2% aiv_mte3=20.2%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m32k-g8 combined 566.077 us aic_mad=99.1% aic_scalar=8.8% aic_mte1=41.6% aic_mte2=82.2% aic_fixpipe=42.0% aiv_vec=29.2% aiv_mte2=79.1% aiv_mte3=22.6%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m32k-g8 ops 596.878 us aic_mad=98.5% aic_scalar=30.4% aic_mte1=30.4% aic_mte2=72.7% aic_fixpipe=58.4% aiv_vec=10.6% aiv_mte2=3.4% aiv_mte3=13.4%
+Pytest comparison failed. Skipping formal promotion.
