@@ -1,2 +1,380 @@
-python .tilelang-harness/bf16-to-fp8-8192/explore.py \
-    --split-archive <existing-results>.tar.gz
+root@44c49407f708:/home/x00933219/tilelang-tzx/tilelang-asc# bash .tilelang-harness/mgroupgemm-fp8/run.sh 
+grep: write error: Broken pipe
+============================= test session starts ==============================
+platform linux -- Python 3.12.14, pytest-9.1.1, pluggy-1.6.0 -- /usr/local/python3.12.14/bin/python
+cachedir: .pytest_cache
+rootdir: /home/x00933219/tilelang-tzx/tilelang-asc/examples
+configfile: pytest.ini
+plugins: durations-1.9.0, xdist-3.8.0, timeout-2.5.0, platformdirs-4.12.4, anyio-4.15.1
+collecting ... grep: write error: Broken pipe
+collected 2 items
+
+test_fp8_schedule.py::test_fp8_schedule[fp8-m1024-g1-ragged0] [16:01:58] /home/x00933219/tilelang-tzx/tilelang-asc/src/ascend/transform/auto_schedule.cc:702: Warning: Python Z3 scheduler failed with exception: Z3 scheduling failed: solver returned unsat, falling back to topological sort
+2026-12-15 16:01:50  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `pack_grouped_sf` with `out_idx=None`
+2026-12-15 16:01:56  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `pack_grouped_sf`
+2026-12-15 16:01:56  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `kernel` with `out_idx=None`
+2026-12-15 16:02:01  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `kernel`
+[oracle] fp8-m1024-g1 exact unit + nonuniform scales and changed psums PASS
+PASSED
+test_fp8_schedule.py::test_fp8_schedule[fp8-m8k-g8-ragged1] [16:02:09] /home/x00933219/tilelang-tzx/tilelang-asc/src/ascend/transform/auto_schedule.cc:702: Warning: Python Z3 scheduler failed with exception: Z3 scheduling failed: solver returned unsat, falling back to topological sort
+2026-12-15 16:02:02  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `pack_grouped_sf` with `out_idx=None`
+2026-12-15 16:02:07  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `pack_grouped_sf`
+2026-12-15 16:02:07  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `kernel` with `out_idx=None`
+2026-12-15 16:02:12  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `kernel`
+[oracle] fp8-m8k-g8 exact unit + nonuniform scales and changed psums PASS
+PASSED
+
+========================================== fixture duration top ==========================================
+total          name                                                      num med            max           
+0:00:00.000306 grand total                                                 5 0:00:00.000101 0:00:00.000175
+========================================= test call duration top =========================================
+total          name                                                      num med            max           
+0:00:36.239741 ascend/mgroupgemm/test_fp8_schedule.py::test_fp8_schedule   2 0:00:18.119870 0:00:24.937625
+0:00:36.239741 grand total                                                 2 0:00:18.119870 0:00:24.937625
+======================================== test setup duration top =========================================
+total          name                                                      num med            max           
+0:00:00.000513 grand total                                                 2 0:00:00.000256 0:00:00.000276
+======================================= test teardown duration top =======================================
+total          name                                                      num med            max           
+0:00:00.000235 grand total                                                 2 0:00:00.000117 0:00:00.000125
+============================== 2 passed in 40.34s ==============================
+============================= test session starts ==============================
+platform linux -- Python 3.12.14, pytest-9.1.1, pluggy-1.6.0 -- /usr/local/python3.12.14/bin/python
+cachedir: .pytest_cache
+rootdir: /home/x00933219/tilelang-tzx/tilelang-asc/examples
+configfile: pytest.ini
+plugins: durations-1.9.0, xdist-3.8.0, timeout-2.5.0, platformdirs-4.12.4, anyio-4.15.1
+collecting ... grep: write error: Broken pipe
+collected 6 items / 4 deselected / 2 selected
+
+test_mgroupgemm_baseline.py::test_mgroupgemm_perf_vs_grouped_matmul[mgbl_fp8-m8k-g8] [baseline-probe] 命中入口: torch.ops.npu.npu_grouped_matmul
+  schema args: ['x', 'weight', 'bias', 'scale', 'offset', 'antiquant_scale', 'antiquant_offset', 'per_token_scale', 'group_list', 'activation_input', 'activation_quant_scale', 'activation_quant_offset', 'split_item', 'group_type', 'group_list_type', 'act_type', 'tuning_config', 'output_dtype', 'x_dtype', 'weight_dtype', 'scale_dtype', 'per_token_scale_dtype']
+[baseline] mgbl_fp8-m8k-g8 torch.ops.npu.npu_grouped_matmul [w3(g,K,N) [fp8-3Dw+pc-scale]]: 分组对照 PASS
+  round 1/5: tilelang 153.999 us | ops 156.416 us
+  round 2/5: tilelang 154.029 us | ops 156.371 us
+  round 3/5: tilelang 154.072 us | ops 156.443 us
+  round 4/5: tilelang 153.942 us | ops 156.504 us
+  round 5/5: tilelang 153.991 us | ops 156.494 us
+[perf][tilelang] mgroupgemm_mgbl_fp8-m8k-g8: 153.999 us | 669.3 TFLOPS
+[perf][ops-transformer] mgroupgemm_mgbl_fp8-m8k-g8: 156.443 us | 658.9 TFLOPS (torch.ops.npu.npu_grouped_matmul)
+[perf][compare] mgroupgemm_mgbl_fp8-m8k-g8: ops/tilelang = 1.02x (tilelang faster)
+PASSED
+test_mgroupgemm_baseline.py::test_mgroupgemm_perf_vs_grouped_matmul[mgbl_fp8-m1024-g1] [baseline] mgbl_fp8-m1024-g1 torch.ops.npu.npu_grouped_matmul [w3(g,K,N) [fp8-3Dw+pc-scale]]: 分组对照 PASS
+  round 1/5: tilelang 27.779 us | ops 27.955 us
+  round 2/5: tilelang 27.783 us | ops 28.036 us
+  round 3/5: tilelang 27.758 us | ops 28.056 us
+  round 4/5: tilelang 27.782 us | ops 28.003 us
+  round 5/5: tilelang 27.691 us | ops 28.038 us
+[perf][tilelang] mgroupgemm_mgbl_fp8-m1024-g1: 27.779 us | 463.8 TFLOPS
+[perf][ops-transformer] mgroupgemm_mgbl_fp8-m1024-g1: 28.036 us | 459.6 TFLOPS (torch.ops.npu.npu_grouped_matmul)
+[perf][compare] mgroupgemm_mgbl_fp8-m1024-g1: ops/tilelang = 1.01x (tilelang faster)
+PASSED
+
+=============================== warnings summary ===============================
+../../../../../../../usr/local/python3.12.14/lib/python3.12/site-packages/torch/jit/_script.py:362: 14 warnings
+  /usr/local/python3.12.14/lib/python3.12/site-packages/torch/jit/_script.py:362: DeprecationWarning: `torch.jit.script_method` is deprecated. Please switch to `torch.compile` or `torch.export`.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================================================== fixture duration top ========================================================
+total          name                                                                                  num med            max           
+0:00:00.000328 grand total                                                                             4 0:00:00.000100 0:00:00.000130
+======================================================= test call duration top =======================================================
+total          name                                                                                  num med            max           
+0:00:15.147874 ascend/mgroupgemm/test_mgroupgemm_baseline.py::test_mgroupgemm_perf_vs_grouped_matmul   2 0:00:07.573937 0:00:08.443822
+0:00:15.147874 grand total                                                                             2 0:00:07.573937 0:00:08.443822
+====================================================== test setup duration top =======================================================
+total          name                                                                                  num med            max           
+0:00:00.000491 grand total                                                                             2 0:00:00.000245 0:00:00.000275
+===================================================== test teardown duration top =====================================================
+total          name                                                                                  num med            max           
+0:00:00.000186 grand total                                                                             2 0:00:00.000093 0:00:00.000129
+================ 2 passed, 4 deselected, 14 warnings in 19.24s =================
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+grep: write error: Broken pipe
+[env] Ascend950PR_9579 cores=28 torch=2.10.0+cpu torch_npu=2.10.0 tilelang=0.1.15+cpu.gitdf67443a origin=/usr/local/python3.12.14/lib/python3.12/site-packages/tilelang/__init__.py
+[baseline-probe] 命中入口: torch.ops.npu.npu_grouped_matmul
+  schema args: ['x', 'weight', 'bias', 'scale', 'offset', 'antiquant_scale', 'antiquant_offset', 'per_token_scale', 'group_list', 'activation_input', 'activation_quant_scale', 'activation_quant_offset', 'split_item', 'group_type', 'group_list_type', 'act_type', 'tuning_config', 'output_dtype', 'x_dtype', 'weight_dtype', 'scale_dtype', 'per_token_scale_dtype']
+[native] fp8-m1024-g1 torch.ops.npu.npu_grouped_matmul KN fp8-3Dw+pc-scale
+[native] fp8-m8k-g8 torch.ops.npu.npu_grouped_matmul KN fp8-3Dw+pc-scale
+2026-12-15 16:02:44  [TileLang:tilelang.language.eager.builder:CRITICAL] (builder.py:1787): Failed to build prim_func from kernel
+args={'gm_a': a_operand, 'gm_b': b_operand, 'gm_sfa': gm_sfa, 'gm_sfb': gm_sfb, 'gm_d': gm_d, 'grouped_layout': grouped_layout, 'alpha': 1.0, 'gm_sfd': <class 'NoneType'>, 'gm_bias': <class 'NoneType'>}
+source=def make_closure(BLOCK_K, BLOCK_M, BLOCK_N, MAD_K, MAD_M, MAD_N, accumulate, batched, compute_k_block, config, copy_a, copy_b, copy_sfa, copy_sfb, epilogue_kind, epilogue_versions, fp4_view, k_grouped, m_grouped, major_a, major_b, num_mad_m_tiles, num_mad_n_tiles, operand_bits, operand_dtype, out_dtype, output_m, preload_sf, scheduler_kwargs, scheduler_type, sf_pairs_per_chunk, sf_versions, shape_k, shape_m, shape_n, store_output, ub_dtype, with_fp8_cast):
+
+    def kernel(__tb):
+        __tb_fl = '/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/mgroupgemm/deepgemm/kernels/fp8_gemm.py'
+        __tb_fn = 'kernel'
+        __tb.set_fileline(__tb_fl, 105, __tb_fn)
+
+        def kernel(gm_a, gm_b, gm_sfa, gm_sfb, gm_d, grouped_layout, alpha, gm_sfd, gm_bias, **__kwargs):
+            __tb.set_fileline(__tb_fl, 106, __tb_fn)
+            gm_a = __tb.arg('gm_a', gm_a)
+            __tb.set_fileline(__tb_fl, 107, __tb_fn)
+            gm_b = __tb.arg('gm_b', gm_b)
+            __tb.set_fileline(__tb_fl, 108, __tb_fn)
+            gm_sfa = __tb.arg('gm_sfa', gm_sfa)
+            __tb.set_fileline(__tb_fl, 109, __tb_fn)
+            gm_sfb = __tb.arg('gm_sfb', gm_sfb)
+            __tb.set_fileline(__tb_fl, 110, __tb_fn)
+            gm_d = __tb.arg('gm_d', gm_d)
+            __tb.set_fileline(__tb_fl, 111, __tb_fn)
+            grouped_layout = __tb.arg('grouped_layout', grouped_layout)
+            __tb.set_fileline(__tb_fl, 112, __tb_fn)
+            alpha = __tb.arg('alpha', alpha)
+            __tb.set_fileline(__tb_fl, 113, __tb_fn)
+            gm_sfd = __tb.arg('gm_sfd', gm_sfd)
+            __tb.set_fileline(__tb_fl, 114, __tb_fn)
+            gm_bias = __tb.arg('gm_bias', gm_bias)
+            __tb.set_fileline(__tb_fl, 116, __tb_fn)
+            for __0 in __tb.ctx_if(__tb.rval('operand_bits', operand_bits) == 4):
+                __tb.set_fileline(__tb_fl, 116, __tb_fn)
+                for _ in __tb.ctx_then(__0):
+                    __tb.set_fileline(__tb_fl, 117, __tb_fn)
+                    __tb.eval(__tb.resolve_call(__tb.rval('T', T).assume)(__tb.ifexp(__tb.rval('major_a', major_a) == __tb.rval('Major', Major).K, lambda: __tb.rval('shape_k', shape_k), lambda: __tb.rval('shape_m', shape_m)) % 2 == 0))
+                    __tb.set_fileline(__tb_fl, 118, __tb_fn)
+                    __tb.eval(__tb.resolve_call(__tb.rval('T', T).assume)(__tb.ifexp(__tb.rval('major_b', major_b) == __tb.rval('Major', Major).K, lambda: __tb.rval('shape_k', shape_k), lambda: __tb.rval('shape_n', shape_n)) % 2 == 0))
+            __tb.set_fileline(__tb_fl, 119, __tb_fn)
+            a_operand = __tb.bind('a_operand', __tb.ifexp(__tb.rval('operand_bits', operand_bits) == 4, lambda: __tb.resolve_call(__tb.rval('fp4_view', fp4_view))(__tb.rval('gm_a', gm_a)), lambda: __tb.rval('gm_a', gm_a)))
+            __tb.set_fileline(__tb_fl, 120, __tb_fn)
+            b_operand = __tb.bind('b_operand', __tb.ifexp(__tb.rval('operand_bits', operand_bits) == 4, lambda: __tb.resolve_call(__tb.rval('fp4_view', fp4_view))(__tb.rval('gm_b', gm_b)), lambda: __tb.rval('gm_b', gm_b)))
+            __tb.set_fileline(__tb_fl, 1, __tb_fn)
+            if __tb.skip_kernel_ctx():
+                __tb.set_fileline(__tb_fl, 1, __tb_fn)
+                return
+            __tb.set_fileline(__tb_fl, 122, __tb_fn)
+            with __tb.ctx_with(__tb.resolve_call(__tb.rval('T', T).MixedKernel)(__tb.rval('config', config).num_blocks)) as (block_idx, sid):
+                __tb.set_fileline(__tb_fl, 123, __tb_fn)
+                for __1 in __tb.ctx_if(__tb.boolop('Or', __tb.rval('m_grouped', m_grouped), lambda: __tb.rval('k_grouped', k_grouped))):
+                    __tb.set_fileline(__tb_fl, 123, __tb_fn)
+                    for _ in __tb.ctx_then(__1):
+                        __tb.set_fileline(__tb_fl, 124, __tb_fn)
+                        scheduler = __tb.bind('scheduler', __tb.resolve_call(__tb.rval('scheduler_type', scheduler_type))(**__tb.rval('scheduler_kwargs', scheduler_kwargs), grouped_layout=__tb.rval('grouped_layout', grouped_layout)))
+                    __tb.set_fileline(__tb_fl, 123, __tb_fn)
+                    for _ in __tb.ctx_else(__1):
+                        __tb.set_fileline(__tb_fl, 126, __tb_fn)
+                        scheduler = __tb.bind('scheduler', __tb.resolve_call(__tb.rval('scheduler_type', scheduler_type))(**__tb.rval('scheduler_kwargs', scheduler_kwargs)))
+                __tb.set_fileline(__tb_fl, 127, __tb_fn)
+                l1a = __tb.bind('l1a', __tb.resolve_call(__tb.rval('T', T).alloc_l1)(__tb.resolve_call(__tb.rval('physical_shape', physical_shape))(__tb.rval('BLOCK_M', BLOCK_M), __tb.rval('BLOCK_K', BLOCK_K), __tb.rval('major_a', major_a)), __tb.rval('operand_dtype', operand_dtype)))
+                __tb.set_fileline(__tb_fl, 128, __tb_fn)
+                l1b = __tb.bind('l1b', __tb.resolve_call(__tb.rval('T', T).alloc_l1)(__tb.resolve_call(__tb.rval('physical_shape', physical_shape))(__tb.rval('BLOCK_N', BLOCK_N), __tb.rval('BLOCK_K', BLOCK_K), __tb.rval('major_b', major_b)), __tb.rval('operand_dtype', operand_dtype)))
+                __tb.set_fileline(__tb_fl, 129, __tb_fn)
+                l1_sfa = __tb.bind('l1_sfa', __tb.resolve_call(__tb.rval('T', T).alloc_l1)((__tb.rval('BLOCK_M', BLOCK_M), __tb.rval('sf_pairs_per_chunk', sf_pairs_per_chunk)), 'int16'))
+                __tb.set_fileline(__tb_fl, 130, __tb_fn)
+                l1_sfb = __tb.bind('l1_sfb', __tb.resolve_call(__tb.rval('T', T).alloc_l1)((__tb.rval('BLOCK_N', BLOCK_N), __tb.rval('sf_pairs_per_chunk', sf_pairs_per_chunk)), 'int16'))
+                __tb.set_fileline(__tb_fl, 131, __tb_fn)
+                l0a = __tb.bind('l0a', __tb.resolve_call(__tb.rval('T', T).alloc_l0a)((__tb.rval('MAD_M', MAD_M), __tb.rval('MAD_K', MAD_K)), __tb.rval('operand_dtype', operand_dtype)))
+                __tb.set_fileline(__tb_fl, 132, __tb_fn)
+                l0b = __tb.bind('l0b', __tb.resolve_call(__tb.rval('T', T).alloc_l0b)((__tb.rval('MAD_N', MAD_N), __tb.rval('MAD_K', MAD_K)), __tb.rval('operand_dtype', operand_dtype)))
+                __tb.set_fileline(__tb_fl, 133, __tb_fn)
+                l0_sfa = __tb.bind('l0_sfa', __tb.resolve_call(__tb.rval('T', T).alloc_l0a_sf)(__tb.rval('l0a', l0a), sf_dtype='int16'))
+                __tb.set_fileline(__tb_fl, 134, __tb_fn)
+                l0_sfb = __tb.bind('l0_sfb', __tb.resolve_call(__tb.rval('T', T).alloc_l0b_sf)(__tb.rval('l0b', l0b), sf_dtype='int16'))
+                __tb.set_fileline(__tb_fl, 135, __tb_fn)
+                l0c = __tb.bind('l0c', __tb.resolve_call(__tb.rval('T', T).alloc_l0c)((__tb.rval('num_mad_m_tiles', num_mad_m_tiles), __tb.rval('num_mad_n_tiles', num_mad_n_tiles), __tb.rval('MAD_M', MAD_M), __tb.rval('MAD_N', MAD_N)), 'float32'))
+                __tb.set_fileline(__tb_fl, 136, __tb_fn)
+                epilogue_ub = __tb.bind('epilogue_ub', __tb.resolve_call(__tb.rval('T', T).alloc_shared)((__tb.rval('MAD_M', MAD_M), __tb.rval('MAD_N', MAD_N)), __tb.rval('ub_dtype', ub_dtype)))
+                __tb.set_fileline(__tb_fl, 137, __tb_fn)
+                output_ub = __tb.bind('output_ub', __tb.resolve_call(__tb.rval('T', T).view)(__tb.rval('epilogue_ub', epilogue_ub), (__tb.rval('output_m', output_m), __tb.rval('MAD_N', MAD_N)), dtype=__tb.rval('out_dtype', out_dtype)))
+                __tb.set_fileline(__tb_fl, 138, __tb_fn)
+                __tb.eval(__tb.resolve_call(__tb.rval('T', T).annotate_buffer_versions)({__tb.rval('l1a', l1a): __tb.rval('config', config).num_l1_stages, __tb.rval('l1b', l1b): __tb.rval('config', config).num_l1_stages, __tb.rval('l1_sfa', l1_sfa): __tb.rval('sf_versions', sf_versions), __tb.rval('l1_sfb', l1_sfb): __tb.rval('sf_versions', sf_versions), __tb.rval('l0a', l0a): __tb.rval('config', config).num_l0_stages, __tb.rval('l0b', l0b): __tb.rval('config', config).num_l0_stages, __tb.rval('epilogue_ub', epilogue_ub): __tb.rval('epilogue_versions', epilogue_versions)}))
+                __tb.set_fileline(__tb_fl, 150, __tb_fn)
+                for __2 in __tb.ctx_if(__tb.rval('epilogue_kind', epilogue_kind) == 'bias'):
+                    __tb.set_fileline(__tb_fl, 150, __tb_fn)
+                    for _ in __tb.ctx_then(__2):
+                        __tb.set_fileline(__tb_fl, 151, __tb_fn)
+                        bias_ub = __tb.bind('bias_ub', __tb.resolve_call(__tb.rval('T', T).alloc_shared)((1, __tb.rval('BLOCK_N', BLOCK_N)), __tb.rval('out_dtype', out_dtype)))
+                        __tb.set_fileline(__tb_fl, 152, __tb_fn)
+                        __tb.eval(__tb.resolve_call(__tb.rval('T', T).annotate_buffer_versions)({__tb.rval('bias_ub', bias_ub): __tb.rval('epilogue_versions', epilogue_versions)}))
+                __tb.set_fileline(__tb_fl, 153, __tb_fn)
+                epilogue_idx = __tb.bind('epilogue_idx', __tb.resolve_call(__tb.rval('T', T).alloc_var)('int32', init=0))
+                __tb.set_fileline(__tb_fl, 154, __tb_fn)
+                for __3 in __tb.ctx_if(__tb.boolop('And', __tb.rval('k_grouped', k_grouped), lambda: __tb.boolop('Not', __tb.rval('accumulate', accumulate)))):
+                    __tb.set_fileline(__tb_fl, 154, __tb_fn)
+                    for _ in __tb.ctx_then(__3):
+                        __tb.set_fileline(__tb_fl, 155, __tb_fn)
+                        __tb.eval(__tb.resolve_call(__tb.rval('zero_empty_groups', zero_empty_groups))(__tb.rval('gm_d', gm_d), __tb.rval('output_ub', output_ub), __tb.rval('grouped_layout', grouped_layout), __tb.rval('block_idx', block_idx), __tb.rval('sid', sid), __tb.rval('config', config)))
+                __tb.set_fileline(__tb_fl, 156, __tb_fn)
+                for __4 in __tb.ctx_if(__tb.rval('with_fp8_cast', with_fp8_cast)):
+                    __tb.set_fileline(__tb_fl, 156, __tb_fn)
+                    for _ in __tb.ctx_then(__4):
+                        __tb.set_fileline(__tb_fl, 157, __tb_fn)
+                        sf_ub = __tb.bind('sf_ub', __tb.resolve_call(__tb.rval('T', T).alloc_shared)((__tb.rval('MAD_N', MAD_N) // 64, __tb.rval('MAD_M', MAD_M)), 'int16'))
+                        __tb.set_fileline(__tb_fl, 158, __tb_fn)
+                        __tb.eval(__tb.resolve_call(__tb.rval('T', T).annotate_buffer_versions)({__tb.rval('sf_ub', sf_ub): __tb.rval('epilogue_versions', epilogue_versions)}))
+                __tb.set_fileline(__tb_fl, 160, __tb_fn)
+                __tb.eval(__tb.resolve_call(__tb.rval('T', T).set_mmad_direction)('n'))
+                __tb.set_fileline(__tb_fl, 161, __tb_fn)
+                for __5 in __tb.ctx_if(__tb.rval('accumulate', accumulate)):
+                    __tb.set_fileline(__tb_fl, 161, __tb_fn)
+                    for _ in __tb.ctx_then(__5):
+                        __tb.set_fileline(__tb_fl, 162, __tb_fn)
+                        __tb.eval(__tb.resolve_call(__tb.rval('T', T).set_atomic)('add', __tb.rval('out_dtype', out_dtype)))
+                __tb.set_fileline(__tb_fl, 163, __tb_fn)
+                __tb.eval(__tb.resolve_call(__tb.rval('scheduler', scheduler).init)(__tb.rval('block_idx', block_idx)))
+                __tb.set_fileline(__tb_fl, 164, __tb_fn)
+                for _ in __tb.ctx_while(lambda: __tb.resolve_call(__tb.rval('scheduler', scheduler).valid)()):
+                    __tb.set_fileline(__tb_fl, 165, __tb_fn)
+                    for __6 in __tb.ctx_if(__tb.rval('batched', batched)):
+                        __tb.set_fileline(__tb_fl, 165, __tb_fn)
+                        for _ in __tb.ctx_then(__6):
+                            __tb.set_fileline(__tb_fl, 166, __tb_fn)
+                            batch_idx = __tb.bind('batch_idx', __tb.resolve_call(__tb.rval('scheduler', scheduler).batch)())
+                        __tb.set_fileline(__tb_fl, 165, __tb_fn)
+                        for _ in __tb.ctx_else(__6):
+                            __tb.set_fileline(__tb_fl, 168, __tb_fn)
+                            batch_idx = __tb.bind('batch_idx', 0)
+                    __tb.set_fileline(__tb_fl, 169, __tb_fn)
+                    for __12 in __tb.ctx_if(__tb.rval('m_grouped', m_grouped)):
+                        __tb.set_fileline(__tb_fl, 169, __tb_fn)
+                        for _ in __tb.ctx_then(__12):
+                            __tb.set_fileline(__tb_fl, 170, __tb_fn)
+                            group_idx = __tb.bind('group_idx', __tb.resolve_call(__tb.rval('scheduler', scheduler).group)())
+                        __tb.set_fileline(__tb_fl, 169, __tb_fn)
+                        for _ in __tb.ctx_else(__12):
+                            __tb.set_fileline(__tb_fl, 171, __tb_fn)
+                            for __11 in __tb.ctx_if(__tb.rval('k_grouped', k_grouped)):
+                                __tb.set_fileline(__tb_fl, 171, __tb_fn)
+                                for _ in __tb.ctx_then(__11):
+                                    __7, __8, __9, __10 = __tb.unwrap_value(__tb.resolve_call(__tb.rval('scheduler', scheduler).group)())
+                                    __tb.set_fileline(__tb_fl, 172, __tb_fn)
+                                    __7, __8, __9, __10 = (__tb.bind('_', __7), __tb.bind('_', __8), __tb.bind('_', __9), __tb.bind('_', __10))
+                                    __tb.set_fileline(__tb_fl, 172, __tb_fn)
+                                    group_idx, k_idx_base, eff_shape_k, sf_idx_base = (__tb.bind('group_idx', __7), __tb.bind('k_idx_base', __8), __tb.bind('eff_shape_k', __9), __tb.bind('sf_idx_base', __10))
+                                __tb.set_fileline(__tb_fl, 171, __tb_fn)
+                                for _ in __tb.ctx_else(__11):
+                                    __tb.set_fileline(__tb_fl, 174, __tb_fn)
+                                    group_idx = __tb.bind('group_idx', 0)
+                    __tb.set_fileline(__tb_fl, 175, __tb_fn)
+                    effective_k = __tb.bind('effective_k', __tb.ifexp(__tb.rval('k_grouped', k_grouped), lambda: __tb.rval('eff_shape_k', eff_shape_k), lambda: __tb.rval('shape_k', shape_k)))
+                    __tb.set_fileline(__tb_fl, 176, __tb_fn)
+                    num_k_blocks = __tb.bind('num_k_blocks', __tb.resolve_call(__tb.rval('T', T).ceildiv)(__tb.rval('effective_k', effective_k), __tb.rval('BLOCK_K', BLOCK_K)))
+                    __13, __14, __15, __16 = __tb.unwrap_value(__tb.resolve_call(__tb.rval('scheduler', scheduler).tile)())
+                    __tb.set_fileline(__tb_fl, 177, __tb_fn)
+                    __13, __14, __15, __16 = (__tb.bind('_', __13), __tb.bind('_', __14), __tb.bind('_', __15), __tb.bind('_', __16))
+                    __tb.set_fileline(__tb_fl, 177, __tb_fn)
+                    m_idx, n_idx, actual_m, actual_n = (__tb.bind('m_idx', __13), __tb.bind('n_idx', __14), __tb.bind('actual_m', __15), __tb.bind('actual_n', __16))
+                    __tb.set_fileline(__tb_fl, 178, __tb_fn)
+                    for __17 in __tb.ctx_if(__tb.rval('preload_sf', preload_sf)):
+                        __tb.set_fileline(__tb_fl, 178, __tb_fn)
+                        for _ in __tb.ctx_then(__17):
+                            __tb.set_fileline(__tb_fl, 179, __tb_fn)
+                            with __tb.ctx_with(__tb.resolve_call(__tb.rval('T', T).Task)()):
+                                __tb.set_fileline(__tb_fl, 180, __tb_fn)
+                                __tb.eval(__tb.resolve_call(__tb.rval('copy_sfa', copy_sfa))(__tb.rval('gm_sfa', gm_sfa), __tb.rval('l1_sfa', l1_sfa), __tb.rval('m_idx', m_idx), 0, __tb.rval('actual_m', actual_m), __tb.rval('sf_pairs_per_chunk', sf_pairs_per_chunk)))
+                                __tb.set_fileline(__tb_fl, 181, __tb_fn)
+                                __tb.eval(__tb.resolve_call(__tb.rval('copy_sfb', copy_sfb))(__tb.rval('gm_sfb', gm_sfb), __tb.rval('l1_sfb', l1_sfb), __tb.rval('n_idx', n_idx), 0, __tb.rval('actual_n', actual_n), __tb.rval('sf_pairs_per_chunk', sf_pairs_per_chunk), __tb.rval('group_idx', group_idx)))
+                    __tb.set_fileline(__tb_fl, 182, __tb_fn)
+                    for __19 in __tb.ctx_for(__tb.iter_call(__tb.resolve_call(__tb.rval('range', range)), __tb.rval('num_k_blocks', num_k_blocks))):
+                        __tb.set_fileline(__tb_fl, 182, __tb_fn)
+                        k_block_idx = __tb.bind('k_block_idx', __19, loop_target=True)
+                        __tb.set_fileline(__tb_fl, 183, __tb_fn)
+                        k_within_chunk = __tb.bind('k_within_chunk', __tb.rval('k_block_idx', k_block_idx) % __tb.rval('config', config).sf_k_blocks)
+                        __tb.set_fileline(__tb_fl, 184, __tb_fn)
+                        local_k_idx = __tb.bind('local_k_idx', __tb.rval('k_block_idx', k_block_idx) * __tb.rval('BLOCK_K', BLOCK_K))
+                        __tb.set_fileline(__tb_fl, 185, __tb_fn)
+                        k_idx = __tb.bind('k_idx', __tb.ifexp(__tb.rval('k_grouped', k_grouped), lambda: __tb.rval('k_idx_base', k_idx_base), lambda: 0) + __tb.rval('local_k_idx', local_k_idx))
+                        __tb.set_fileline(__tb_fl, 186, __tb_fn)
+                        actual_k = __tb.bind('actual_k', __tb.resolve_call(__tb.rval('T', T).min)(__tb.rval('effective_k', effective_k) - __tb.rval('local_k_idx', local_k_idx), __tb.rval('BLOCK_K', BLOCK_K)))
+                        __tb.set_fileline(__tb_fl, 187, __tb_fn)
+                        with __tb.ctx_with(__tb.resolve_call(__tb.rval('T', T).Task)()):
+                            __tb.set_fileline(__tb_fl, 188, __tb_fn)
+                            __tb.eval(__tb.resolve_call(__tb.rval('copy_a', copy_a))(__tb.rval('a_operand', a_operand), __tb.rval('l1a', l1a), __tb.rval('m_idx', m_idx), __tb.rval('k_idx', k_idx), __tb.rval('actual_m', actual_m), __tb.rval('actual_k', actual_k), __tb.rval('batch_idx', batch_idx)))
+                            __tb.set_fileline(__tb_fl, 189, __tb_fn)
+                            __tb.eval(__tb.resolve_call(__tb.rval('copy_b', copy_b))(__tb.rval('b_operand', b_operand), __tb.rval('l1b', l1b), __tb.rval('n_idx', n_idx), __tb.rval('k_idx', k_idx), __tb.rval('actual_n', actual_n), __tb.rval('actual_k', actual_k), __tb.ifexp(__tb.rval('m_grouped', m_grouped), lambda: __tb.rval('group_idx', group_idx), lambda: __tb.rval('batch_idx', batch_idx))))
+                        __tb.set_fileline(__tb_fl, 190, __tb_fn)
+                        for __18 in __tb.ctx_if(__tb.boolop('And', __tb.boolop('Not', __tb.rval('preload_sf', preload_sf)), lambda: __tb.rval('k_within_chunk', k_within_chunk) == 0)):
+                            __tb.set_fileline(__tb_fl, 190, __tb_fn)
+                            for _ in __tb.ctx_then(__18):
+                                __tb.set_fileline(__tb_fl, 191, __tb_fn)
+                                sf_pair_idx = __tb.bind('sf_pair_idx', __tb.ifexp(__tb.rval('k_grouped', k_grouped), lambda: __tb.rval('sf_idx_base', sf_idx_base), lambda: 0) + __tb.rval('local_k_idx', local_k_idx) // __tb.rval('MX_SF_DIVISOR', MX_SF_DIVISOR))
+                                __tb.set_fileline(__tb_fl, 192, __tb_fn)
+                                chunk_sf_pairs = __tb.bind('chunk_sf_pairs', __tb.resolve_call(__tb.rval('T', T).ceildiv)(__tb.resolve_call(__tb.rval('T', T).min)(__tb.rval('effective_k', effective_k) - __tb.rval('local_k_idx', local_k_idx), __tb.rval('config', config).sf_k_blocks * __tb.rval('BLOCK_K', BLOCK_K)), __tb.rval('MX_SF_DIVISOR', MX_SF_DIVISOR)))
+                                __tb.set_fileline(__tb_fl, 193, __tb_fn)
+                                with __tb.ctx_with(__tb.resolve_call(__tb.rval('T', T).Task)()):
+                                    __tb.set_fileline(__tb_fl, 194, __tb_fn)
+                                    __tb.eval(__tb.resolve_call(__tb.rval('copy_sfa', copy_sfa))(__tb.rval('gm_sfa', gm_sfa), __tb.rval('l1_sfa', l1_sfa), __tb.rval('m_idx', m_idx), __tb.rval('sf_pair_idx', sf_pair_idx), __tb.rval('actual_m', actual_m), __tb.rval('chunk_sf_pairs', chunk_sf_pairs), __tb.rval('batch_idx', batch_idx)))
+                                    __tb.set_fileline(__tb_fl, 195, __tb_fn)
+                                    __tb.eval(__tb.resolve_call(__tb.rval('copy_sfb', copy_sfb))(__tb.rval('gm_sfb', gm_sfb), __tb.rval('l1_sfb', l1_sfb), __tb.rval('n_idx', n_idx), __tb.rval('sf_pair_idx', sf_pair_idx), __tb.rval('actual_n', actual_n), __tb.rval('chunk_sf_pairs', chunk_sf_pairs), __tb.ifexp(__tb.rval('m_grouped', m_grouped), lambda: __tb.rval('group_idx', group_idx), lambda: __tb.rval('batch_idx', batch_idx))))
+                        __tb.set_fileline(__tb_fl, 196, __tb_fn)
+                        __tb.eval(__tb.resolve_call(__tb.rval('compute_k_block', compute_k_block))(__tb.rval('l1a', l1a), __tb.rval('l1b', l1b), __tb.rval('l0a', l0a), __tb.rval('l0b', l0b), __tb.rval('l0c', l0c), __tb.rval('k_block_idx', k_block_idx), __tb.rval('num_k_blocks', num_k_blocks), __tb.rval('actual_m', actual_m), __tb.rval('actual_n', actual_n), __tb.rval('actual_k', actual_k), l1_sfa=__tb.rval('l1_sfa', l1_sfa), l1_sfb=__tb.rval('l1_sfb', l1_sfb), l0_sfa=__tb.rval('l0_sfa', l0_sfa), l0_sfb=__tb.rval('l0_sfb', l0_sfb), k_within_chunk=__tb.rval('k_within_chunk', k_within_chunk)))
+                    __tb.set_fileline(__tb_fl, 213, __tb_fn)
+                    __tb.eval(__tb.resolve_call(__tb.rval('store_output', store_output))(__tb.rval('l0c', l0c), __tb.rval('epilogue_ub', epilogue_ub), __tb.rval('output_ub', output_ub), __tb.rval('gm_d', gm_d), __tb.rval('m_idx', m_idx), __tb.rval('n_idx', n_idx), __tb.rval('actual_m', actual_m), __tb.rval('actual_n', actual_n), batch_idx=__tb.ifexp(__tb.rval('k_grouped', k_grouped), lambda: __tb.rval('group_idx', group_idx), lambda: __tb.rval('batch_idx', batch_idx)), alpha=__tb.rval('alpha', alpha), sid=__tb.rval('sid', sid), epilogue_idx=__tb.rval('epilogue_idx', epilogue_idx), gm_sfd=__tb.rval('gm_sfd', gm_sfd), sf_ub=__tb.ifexp(__tb.rval('with_fp8_cast', with_fp8_cast), lambda: __tb.rval('sf_ub', sf_ub), lambda: None), gm_bias=__tb.rval('gm_bias', gm_bias), bias_ub=__tb.ifexp(__tb.rval('epilogue_kind', epilogue_kind) == 'bias', lambda: __tb.rval('bias_ub', bias_ub), lambda: None)))
+                    __tb.set_fileline(__tb_fl, 231, __tb_fn)
+                    __tb.eval(__tb.resolve_call(__tb.rval('scheduler', scheduler).next_block)())
+                __tb.set_fileline(__tb_fl, 232, __tb_fn)
+                for __20 in __tb.ctx_if(__tb.rval('accumulate', accumulate)):
+                    __tb.set_fileline(__tb_fl, 232, __tb_fn)
+                    for _ in __tb.ctx_then(__20):
+                        __tb.set_fileline(__tb_fl, 233, __tb_fn)
+                        __tb.eval(__tb.resolve_call(__tb.rval('T', T).set_atomic_none)())
+        return kernel
+    return kernel
+Traceback (most recent call last):
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/.tilelang-harness/mgroupgemm-fp8/bench.py", line 163, in <module>
+    main()
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/.tilelang-harness/mgroupgemm-fp8/bench.py", line 143, in main
+    diagnose(name, case, candidate, native)
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/.tilelang-harness/mgroupgemm-fp8/bench.py", line 95, in diagnose
+    a1 = measure("original-1", candidate)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/.tilelang-harness/mgroupgemm-fp8/bench.py", line 81, in measure
+    assert case.check(impl)["ok"], f"accuracy failed: {label}"
+           ^^^^^^^^^^^^^^^^
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/.tilelang-harness/mgroupgemm-fp8/bench.py", line 63, in check
+    actual = _as_matrix(prepare(impl)(), m, n).cpu().float()
+                        ^^^^^^^^^^^^^^^
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/.tilelang-harness/mgroupgemm-fp8/bench.py", line 57, in launch
+    impl((a, sa), (b, sb), d, ends)
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/mgroupgemm/deepgemm/api.py", line 719, in m_grouped_fp8_gemm_contiguous
+    _launch_gemm(desc, a_data, logical_b, d, resolved, scales=scales, grouped_layout=grouped_layout)
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/mgroupgemm/deepgemm/api.py", line 416, in _launch_gemm
+    kernel = build(
+             ^^^^^^
+  File "/usr/local/python3.12.14/lib/python3.12/site-packages/tilelang/jit/__init__.py", line 543, in __call__
+    self.mode = self._infer_jit_mode(*args, **kwargs)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python3.12.14/lib/python3.12/site-packages/tilelang/jit/__init__.py", line 408, in _infer_jit_mode
+    is_lazy_style = self.func._is_lazy_style(*args, **kwargs)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python3.12.14/lib/python3.12/site-packages/tilelang/language/eager/builder.py", line 1647, in _is_lazy_style
+    prim_func = self.orig_func(*args, **kwargs)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/mgroupgemm/deepgemm/kernels/fp8_gemm.py", line 252, in build_fp8_gemm
+    return _build_kernel(m, n, k, major_a, major_b, out_dtype, accumulate, config, gemm_type, epilogue_kind, operand_dtype)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/mgroupgemm/deepgemm/kernels/fp8_gemm.py", line 104, in _build_kernel
+    @T.prim_func
+     ^^^^^^^^^^^
+  File "/usr/local/python3.12.14/lib/python3.12/site-packages/tilelang/language/eager/builder.py", line 1790, in prim_func
+    return impl(func) if func is not None else impl
+           ^^^^^^^^^^
+  File "/usr/local/python3.12.14/lib/python3.12/site-packages/tilelang/language/eager/builder.py", line 1788, in impl
+    raise e
+  File "/usr/local/python3.12.14/lib/python3.12/site-packages/tilelang/language/eager/builder.py", line 1781, in impl
+    ir_gen.gen(builder)(**annot)
+  File "/home/x00933219/tilelang-tzx/tilelang-asc/examples/ascend/mgroupgemm/deepgemm/kernels/fp8_gemm.py", line 138, in kernel
+    T.annotate_buffer_versions(
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/python3.12.14/lib/python3.12/site-packages/tilelang/ascend/language/annotations.py", line 94, in annotate_buffer_versions
+    raise ValueError(f"buffer version mode must be one of {_VALID_BUFFER_VERSION_MODES}, got {mode!r} for buffer {buffer}")
+ValueError: buffer version mode must be one of ('auto', 'iteration', 'counter'), got 'write_counter' for buffer l1_sfa
+[ERROR] 2026-12-15-16:02:45 (PID:749200, Device:0, RankID:-1) ERR99999 UNKNOWN applicaiton exception
