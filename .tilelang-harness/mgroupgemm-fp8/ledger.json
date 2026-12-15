@@ -1,5 +1,17 @@
 {
-  "status": "Dynamic M and G passed offline reuse and address checks. All three speedups and numerical correctness await Ascend verification.",
+  "status": "Dynamic M and G passed on Ascend. The fixed 56-AIV grid missed the 1K speed target. A runtime grid cap is pending device verification.",
+  "dynamic_packing_grid": {
+    "reference_log": "fp8-20261215-174535.log",
+    "reference_pytest_us": {
+      "fp8-m1024-g1": {"tilelang": 28.393, "ops": 28.220},
+      "fp8-m8k-g8": {"tilelang": 154.044, "ops": 156.658},
+      "fp8-m32k-g8": {"tilelang": 565.638, "ops": 596.264}
+    },
+    "reference_checks": "All five tests of correctness and reuse passed. The 1K case lost all five timing rounds, so the runner skipped formal verification.",
+    "hypothesis": "The 1K case has 40 packing tiles. Launching only 40 AIVs may recover the 0.173 us gap. Both larger cases still launch 56 AIVs.",
+    "offline_check": "Host lowering uses min(56, G * 32 + M // 128). The GEMM and packer device sources are unchanged and 16 calls shared one JIT entry for each kernel.",
+    "device_check": "Compare all three cases against native, including the 1K joint-pack-only and combined diagnostics, with the same GEMM schedule."
+  },
   "dynamic_m_and_groups": {
     "change": "One 56-AIV packer and one 28-core GEMM. Both axes are dynamic. Each pair can take opposite 128-column halves of a 256-column tile at runtime when the modeled reduction in work on the busiest core is at least 10%.",
     "memory": "Both widths share three L1 stages for operands and two for scales, totaling 432 KiB per core. Separate conditional pipelines exceeded L1 capacity during offline lowering.",

@@ -389,7 +389,7 @@ def _prepare_scales(desc, sfa, sfb, recipe, *, grouped_layout=None, disable_ue8m
         pairs = desc.k // 64
         sa = torch.empty((pairs, desc.m), dtype=torch.int16, device=sfa.device)
         sb = torch.empty((desc.num_groups, pairs, desc.n), dtype=torch.int16, device=sfb.device)
-        # The packer's runtime tile loop handles both idle AIVs and multiple rounds.
+        # The packer caps its runtime grid at the available AIV count.
         blocks = 2 * desc.num_cores
         build_grouped_sf(desc.n, desc.k // 32, blocks)(sfa, sfb, grouped_layout, sa, sb)
         return sa, sb

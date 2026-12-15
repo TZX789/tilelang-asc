@@ -16,6 +16,8 @@ def build_grouped_sf(n, cols, blocks):
     stride = rows + 16
     assert 0 < cols <= 64 and cols % 8 == 0 and n % rows == 0 and MK_ALIGNMENT % rows == 0
     m, g = T.dynamic("m"), T.dynamic("g")
+    a_tiles = m // rows
+    total = a_tiles + g * (n // rows)
 
     @T.prim_func
     def pack_grouped_sf(
@@ -25,7 +27,9 @@ def build_grouped_sf(n, cols, blocks):
         sa: T.Tensor((pairs, m), "int16"),
         sb: T.Tensor((g, pairs, n), "int16"),
     ):
-        with T.Kernel(blocks) as core:
+        # Below the cap each AIV owns one tile. Only a full grid needs
+        # multiple iterations, so the cyclic stride can stay constant.
+        with T.Kernel(T.min(blocks, total)) as core:
             T.assume(m > 0 and m % MK_ALIGNMENT == 0 and g > 0)
             src = T.alloc_shared((rows, 64), "float32")
             bits = T.view(src, dtype="uint32")
@@ -37,8 +41,6 @@ def build_grouped_sf(n, cols, blocks):
             T.annotate_buffer_versions({src: 2, packed: 2, transposed: 2, check: 1})
             with T.SimdVF():
                 S.vsts(check[0], S.vdup(0, "uint32"))
-            a_tiles = m // rows
-            total = a_tiles + g * (n // rows)
             for step in T.Pipelined(T.ceildiv(total - core, blocks), num_stages=2):
                 tile = core + step * blocks
                 base = tile * rows

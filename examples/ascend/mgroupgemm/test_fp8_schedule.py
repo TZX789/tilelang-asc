@@ -34,7 +34,7 @@ def test_dynamic_m_and_groups_reuse_kernels(npu_device, monkeypatch):
     gemms = observe("build_fp8_gemm")
     packers = observe("build_grouped_sf")
     # Vary G at fixed M, then M at fixed G. Cover empty groups, padded
-    # rows, idle AIVs and both paired and unpaired Cube scheduling.
+    # rows, partial AIV grids and both paired and unpaired Cube scheduling.
     layouts = (
         [256],
         [0] * 7 + [256],
@@ -42,6 +42,8 @@ def test_dynamic_m_and_groups_reuse_kernels(npu_device, monkeypatch):
         [1024],
         [129, 256, 1024],
         [512, 1024],
+        [3072],  # Exactly 56 scale tiles.
+        [3328],  # 58 scale tiles, so two AIVs need a second iteration.
     )
     for ends in layouts:
         case = _build_grouped(dict(ends=ends, N=4096, K=1536), fp8=True)
