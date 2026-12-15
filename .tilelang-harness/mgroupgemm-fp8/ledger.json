@@ -1,0 +1,28 @@
+{
+  "status": "awaiting Ascend measurements",
+  "operator_revision": "8a135ce0ca5fcefd41e0ed89e93db796ab60ddc6",
+  "local_tilelang_revision": "4e0fb379f2ce13b10871654996377a61eb304a35",
+  "ops_source_revision": "8e26498e5234340909283e35edc230f0ac90cb2f",
+  "device": "ascend950pr-28",
+  "roofline": {
+    "peak_mxfp8_tflops": 756,
+    "nominal_gbps": 1600,
+    "assumption": "Lower bounds count each input, FP32 scale and BF16 output once. Extra cache traffic, scale packing, metadata, partial waves and launch costs are excluded."
+  },
+  "cases": {
+    "fp8-m1024-g1": {
+      "reported_ops_over_tilelang": 0.86, "flops": 12884901888, "minimum_tensor_bytes": 17235968,
+      "ideal_cube_us": 17.044, "ideal_memory_us": 10.77248,
+      "original_tiles": 64, "original_waves": 3, "candidate_tiles": 128, "candidate_waves": 5,
+      "hypothesis": "At equal per-MAD throughput the busiest core drops from six to five 256x128 output subtiles. Extra A traffic can erase this 16.7% latency reduction. Compare combined-wide and combined."
+    },
+    "fp8-m8k-g8": {
+      "reported_ops_over_tilelang": 0.96, "flops": 103079215104, "minimum_tensor_bytes": 137887744,
+      "ideal_cube_us": 136.348, "ideal_memory_us": 86.17984,
+      "original_tiles": 512, "original_waves": 19, "candidate_tiles": 512, "candidate_waves": 19,
+      "hypothesis": "At 96.2% wave occupancy a perfect tail alone saves under 4%. Keep the 256x256 reuse and test scale packing and direct FixPipe stores separately."
+    }
+  },
+  "inspection": "Original transforms use 128 columns for 48 scales. The joint kernel uses one 64-lane load and four transpose registers per row block instead of two loads and eight registers. Both new GEMMs lower to Cube-only with one full-K L1 scale load per operand per tile and direct BF16 output. Local Z3 used topological fallback. The original benchmark's write_counter requires a newer compiler.",
+  "comparison": "Native probe tries per-channel and per-tensor unit scales. TileLang accepts runtime per-32-K scales, including conversion on every call. The comparison is valid on the test's unit-scale inputs. No inference about native MXFP8 parity or the installed ops revision."
+}
