@@ -1,5 +1,16 @@
 {
-  "status": "Both optimized cases passed pytest on Ascend. The original schedule failed during diagnostics before formal verification.",
+  "status": "The previous two cases passed before dynamic M dispatch. All three cases, including fp8-m32k-g8, now require independent speedups and await Ascend verification.",
+  "dynamic_m": {
+    "reference_log": "fp8-20261215-161759.log",
+    "reference_pytest_us": {
+      "fp8-m1024-g1": {"tilelang": 27.767, "ops": 28.229},
+      "fp8-m8k-g8": {"tilelang": 153.981, "ops": 156.600}
+    },
+    "clocks_verified": false,
+    "change": "Keep each group's measured tile width, L2 hints and AIV grid fixed across M. Only the runtime tensor extents and group ends change.",
+    "offline_check": "With hardware compilation replaced by Ascend source lowering, JIT reused one GEMM and one packer per group count across M from 256 to 1048320. All four generated sources matched their previous versions.",
+    "device_check": "Run test_fp8_schedule.py for kernel reuse and exact CPU comparisons, then repeat the original paired performance comparison."
+  },
   "pytest_run": {
     "log": "examples/ascend/deepgemm/12081716error.txt",
     "device": "Ascend950PR_9579",
@@ -33,6 +44,12 @@
       "ideal_cube_us": 136.348, "ideal_memory_us": 86.17984,
       "original_tiles": 512, "original_waves": 19, "candidate_tiles": 512, "candidate_waves": 19,
       "hypothesis": "At 96.2% wave occupancy a perfect tail alone saves under 4%. Keep the 256x256 reuse and test scale packing and direct FixPipe stores separately."
+    },
+    "fp8-m32k-g8": {
+      "flops": 412316860416, "minimum_tensor_bytes": 381681664,
+      "ideal_cube_us": 545.393, "ideal_memory_us": 238.55104,
+      "original_tiles": 2048, "original_waves": 74, "candidate_tiles": 2048, "candidate_waves": 74,
+      "hypothesis": "Reuse the dynamic G=8 schedule at 98.8% wave occupancy. Compare joint packing and direct stores against the original schedule and native baseline."
     }
   },
   "inspection": "Original transforms use 128 columns for 48 scales. The joint kernel uses one 64-lane load and four transpose registers per row block instead of two loads and eight registers. Both new GEMMs lower to Cube-only with one full-K L1 scale load per operand per tile and direct BF16 output. Local Z3 used topological fallback. The installed compiler rejected write_counter during original-1. The revised schedule loads scales once per chunk and lets the compiler select the buffer indexing mode.",

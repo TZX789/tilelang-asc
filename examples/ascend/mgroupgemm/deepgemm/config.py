@@ -86,23 +86,34 @@ class GemmConfig:
     resident_sf: bool = False
 
 
-def select_gemm_config(d: GemmDesc) -> GemmConfig:
-    """Return the DeepGEMM-Ascend heuristic result before applying execution limits."""
-    return _select_gemm_config(d, GemmConfig)
-
-
 def use_grouped_fp8_schedule(d: GemmDesc) -> bool:
-    """950PR schedule for aligned NT inputs and a plain BF16 output."""
+    """950PR schedules with dynamic M for aligned NT inputs and plain BF16 output."""
     return (
         d.gemm_type == GemmType.MGroupedContiguousWithPsumLayout
         and d.a_dtype == d.b_dtype == "float8_e4m3fn"
         and d.major_a == d.major_b == Major.K
         and d.cd_dtype == "bfloat16" and d.epilogue_kind == "identity" and not d.acc
         and d.num_cores == 28 and d.compiled_dims == "nk"
-        and (d.m, d.num_groups) in ((1024, 1), (8192, 8))
+        and d.num_groups in (1, 8)
         and (d.n, d.k) == (4096, 1536)
         and d.output_alignment == 0 and d.outer_stride_d % 16 == 0
     )
+
+
+def select_gemm_config(d: GemmDesc) -> GemmConfig:
+    """Select a schedule before applying execution limits."""
+    if use_grouped_fp8_schedule(d):
+        # Keep the entire JIT configuration independent of M, including L2
+        # hints. The generic heuristic switches B's hint for small M.
+        bn = 128 if d.num_groups == 1 else 256
+        return GemmConfig(
+            block_m=256, block_n=bn, block_k=256, mad_m=256, mad_n=128, mad_k=128,
+            num_l1_stages=4 if bn == 128 else 3, num_l0_stages=2, num_epilogue_stages=1,
+            num_l1_sf_stages=2, sf_k_blocks=6, num_blocks=d.num_cores, direct_store=True,
+            # NORMAL_FV loads and NOTALLOC_CLEAN stores, as in _heuristics.pyx.
+            l2_ctrl_a=0, l2_ctrl_b=0, l2_ctrl_store_cd=4,
+        )
+    return _select_gemm_config(d, GemmConfig)
 
 
 def execution_config(d: GemmDesc, config: GemmConfig) -> GemmConfig:
@@ -112,16 +123,6 @@ def execution_config(d: GemmDesc, config: GemmConfig) -> GemmConfig:
         raise NotImplementedError("FP8 x FP4 (FP8 dequant) kernels are not implemented")
     if d.a_dtype not in ("bfloat16", "float8_e4m3fn", "float4_e2m1fn_x2") or d.a_dtype != d.b_dtype:
         raise NotImplementedError("Only BF16/BF16, FP8/FP8 and FP4/FP4 kernels are implemented")
-    if use_grouped_fp8_schedule(d):
-        # 64 large tiles take three waves on 28 AICs. Halving N gives five
-        # half-sized waves at G=1. At G=8 keep the wider tile for A reuse.
-        bn = 128 if d.num_groups == 1 else 256
-        return GemmConfig(
-            block_m=256, block_n=bn, block_k=256, mad_m=256, mad_n=128, mad_k=128,
-            num_l1_stages=4 if bn == 128 else 3, num_l0_stages=2, num_epilogue_stages=1,
-            num_l1_sf_stages=2, sf_k_blocks=6, num_blocks=d.num_cores, direct_store=True,
-            l2_ctrl_a=config.l2_ctrl_a, l2_ctrl_b=config.l2_ctrl_b, l2_ctrl_store_cd=config.l2_ctrl_store_cd,
-        )
     num_blocks = config.num_blocks
     if d.gemm_type in (GemmType.Normal, GemmType.Batched):
         # Launch only cores that own an output tile.

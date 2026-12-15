@@ -112,9 +112,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("diagnose", "freeze", "verify"))
     parser.add_argument("--device", default="npu:0")
+    parser.add_argument("--if-needed", action="store_true", help="Reuse a frozen baseline covering the same cases")
     args = parser.parse_args()
     if Path.cwd().resolve() != ROOT:
         parser.error(f"run from {ROOT}")
+    spec = json.loads((HERE / "spec.json").read_text())
+    if args.if_needed:
+        if args.mode != "freeze":
+            parser.error("--if-needed requires freeze")
+        baseline = HERE / "baseline.json"
+        if baseline.exists():
+            previous = json.loads(baseline.read_text())["timings_ms"]
+            if previous.keys() == spec["cases"].keys():
+                return
+            print("[harness] Case list changed. Measuring a new native baseline for all cases.")
     from tilelang_harness.bench import freeze_baseline, resolve_runtime, run_suite
     runtime = resolve_runtime("ascend")
     env = runtime.check_environment()
@@ -136,7 +147,6 @@ def main():
     native = _probe()
     if native is None:
         raise RuntimeError("Missing native grouped_matmul baseline")
-    spec = json.loads((HERE / "spec.json").read_text())
     cases = {name: make_case(name, rule, device, native) for name, rule in spec["cases"].items()}
     if args.mode == "diagnose":
         for name, case in cases.items():
@@ -152,11 +162,14 @@ def main():
         sources = [p for p in (OPERATOR / "deepgemm").rglob("*.py") if p.name != "common.py"]
         result = run_suite(**options, candidate=candidate, candidate_files=sources + [OPERATOR / "deepgemm/_heuristics.pyx"])
         for name, row in result["cases"].items():
-            print(f"[harness] {name} ops/tilelang={1 / row['ratio']:.5f}x accuracy={row['accuracy']}")
+            print(f"[harness] {name} ops/tilelang={1 / row['ratio']:.5f}x accuracy={row['accuracy']} "
+                  f"speed_target_met={row['constraints_met']}")
     print(json.dumps(result, indent=2))
     if args.mode == "verify" and (not result["official_comparison"] or result["missing_cases"]
                                   or not all(row["constraints_met"] for row in result["cases"].values())):
         raise SystemExit("Incomplete comparison or speed target missed")
+    if args.mode == "verify":
+        print(f"[harness] PASS: all {len(cases)} FP8 cases beat ops-transformer")
 
 
 if __name__ == "__main__":
