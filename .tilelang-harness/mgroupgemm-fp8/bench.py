@@ -101,7 +101,7 @@ def diagnose(name, case, candidate, native):
     if name == "fp8-m1024-g1":
         # Hold the packer and direct store fixed to separate the wave-tail effect.
         def wide(desc, original):
-            return replace(config.execution_config(desc, original), block_n=256, num_l1_stages=3)
+            return replace(config.execution_config(desc, original), adaptive_n=False)
         with patch.object(api, "execution_config", wide):
             measure("combined-wide", candidate)
     measure("combined", candidate)
@@ -122,10 +122,11 @@ def main():
             parser.error("--if-needed requires freeze")
         baseline = HERE / "baseline.json"
         if baseline.exists():
-            previous = json.loads(baseline.read_text())["timings_ms"]
-            if previous.keys() == spec["cases"].keys():
+            from tilelang_harness.bench import verify_frozen_files
+            previous = json.loads(baseline.read_text())
+            if previous["timings_ms"].keys() == spec["cases"].keys() and not verify_frozen_files(previous):
                 return
-            print("[harness] Case list changed. Measuring a new native baseline for all cases.")
+            print("[harness] Benchmark changed. Measuring a new native baseline for all cases.")
     from tilelang_harness.bench import freeze_baseline, resolve_runtime, run_suite
     runtime = resolve_runtime("ascend")
     env = runtime.check_environment()

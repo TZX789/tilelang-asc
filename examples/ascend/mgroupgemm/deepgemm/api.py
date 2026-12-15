@@ -389,9 +389,8 @@ def _prepare_scales(desc, sfa, sfb, recipe, *, grouped_layout=None, disable_ue8m
         pairs = desc.k // 64
         sa = torch.empty((pairs, desc.m), dtype=torch.int16, device=sfa.device)
         sb = torch.empty((desc.num_groups, pairs, desc.n), dtype=torch.int16, device=sfb.device)
-        # Preserve the measured AIV grids across M. The packer's runtime
-        # tile loop gives idle cores zero iterations and cycles over larger M.
-        blocks = 40 if desc.num_groups == 1 else 2 * desc.num_cores
+        # The packer's runtime tile loop handles both idle AIVs and multiple rounds.
+        blocks = 2 * desc.num_cores
         build_grouped_sf(desc.n, desc.k // 32, blocks)(sfa, sfb, grouped_layout, sa, sb)
         return sa, sb
     scales = []

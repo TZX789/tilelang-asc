@@ -14,9 +14,8 @@ _CASES = {case["label"]: case for case in PERF_CASES}
 _CASES["fp8-scale-reuse"] = dict(label="fp8-scale-reuse", ends=[256], N=256, K=8704, fp8=True)
 
 
-@pytest.mark.parametrize("groups", [1, 8])
-def test_dynamic_m_reuses_kernels(groups, npu_device, monkeypatch):
-    """Changing the physical row count must reuse both compiled kernels."""
+def test_dynamic_m_and_groups_reuse_kernels(npu_device, monkeypatch):
+    """Changing M or G, including across tile widths, must reuse both kernels."""
     if api._num_cores(npu_device) != 28:
         pytest.skip("The optimized schedule requires 28 Cube cores")
 
@@ -34,15 +33,23 @@ def test_dynamic_m_reuses_kernels(groups, npu_device, monkeypatch):
 
     gemms = observe("build_fp8_gemm")
     packers = observe("build_grouped_sf")
-    # Cross the small-M cache-hint boundary and, for G=1, exercise both
-    # idle vector cores (34 tiles) and a second packing iteration (42 tiles).
-    layouts = ([256], [1280]) if groups == 1 else ([0] * 7 + [256], [256 * i for i in range(1, 9)])
+    # Vary G at fixed M, then M at fixed G. Cover empty groups, padded
+    # rows, idle AIVs and both paired and unpaired Cube scheduling.
+    layouts = (
+        [256],
+        [0] * 7 + [256],
+        [256 * i for i in range(1, 9)],
+        [1024],
+        [129, 256, 1024],
+        [512, 1024],
+    )
     for ends in layouts:
         case = _build_grouped(dict(ends=ends, N=4096, K=1536), fp8=True)
         _run_and_check(case, npu_device)
     for kernels in (gemms, packers):
-        assert len(kernels) == 2 and kernels[0] is kernels[1]
-    print(f"[reuse] G={groups} M={layouts[0][-1]}->{layouts[1][-1]} same GEMM and scale kernels PASS")
+        assert len(kernels) == len(layouts)
+        assert all(kernel is kernels[0] for kernel in kernels)
+    print("[reuse] dynamic M and G share one GEMM and one scale kernel PASS")
 
 
 @pytest.mark.parametrize("label,ragged", [

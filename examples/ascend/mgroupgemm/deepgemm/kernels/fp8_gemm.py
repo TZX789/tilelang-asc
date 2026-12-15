@@ -73,6 +73,16 @@ def _build_kernel(
         GemmType.KGroupedContiguousWithPsumLayout: T.AscendKGroupedTileScheduler,
     }[gemm_type]
     scheduler_kwargs = dict(block_m=BLOCK_M, block_n=BLOCK_N, num_cores=config.num_blocks, shape_m=shape_m, shape_n=shape_n)
+    if config.adaptive_n:
+        assert m_grouped and BLOCK_N == 2 * MAD_N and n % BLOCK_N == 0 and config.num_blocks % 2 == 0
+        # Each pair walks the same full-tile grid and owns opposite N halves.
+        # An odd number of half-waves saves one half-wave. Require at least
+        # 10% less work on the busiest core to justify loading A twice.
+        pairs = config.num_blocks // 2
+        tiles = (shape_m // BLOCK_M) * (n // BLOCK_N)
+        half_waves = T.ceildiv(tiles, pairs)
+        split_n = (half_waves < 10) & (half_waves % 2 == 1)
+        scheduler_kwargs["num_cores"] = T.Select(split_n, pairs, config.num_blocks)
     if num_groups is not None:
         scheduler_kwargs["num_groups"] = num_groups
     if k_grouped:
@@ -155,7 +165,10 @@ def _build_kernel(
             T.set_mmad_direction("n")
             if accumulate:
                 T.set_atomic("add", out_dtype)
-            scheduler.init(block_idx)
+            if config.adaptive_n:
+                scheduler.init(T.Select(split_n, block_idx // 2, block_idx))
+            else:
+                scheduler.init(block_idx)
             while scheduler.valid():
                 if batched:
                     batch_idx = scheduler.batch()
@@ -169,7 +182,12 @@ def _build_kernel(
                     group_idx = 0
                 effective_k = eff_shape_k if k_grouped else shape_k
                 num_k_blocks = T.ceildiv(effective_k, BLOCK_K)
-                m_idx, n_idx, actual_m, actual_n = scheduler.tile()
+                if config.adaptive_n:
+                    m_idx, tile_n, actual_m, _ = scheduler.tile()
+                    n_idx = tile_n + T.Select(split_n, (block_idx % 2) * MAD_N, 0)
+                    actual_n = T.Select(split_n, MAD_N, BLOCK_N)
+                else:
+                    m_idx, n_idx, actual_m, actual_n = scheduler.tile()
                 # Each scale load owns one L1 slot until all K blocks in
                 # the chunk have consumed it, including a short final chunk.
                 for chunk in range(T.ceildiv(num_k_blocks, config.sf_k_blocks)):

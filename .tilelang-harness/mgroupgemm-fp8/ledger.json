@@ -1,5 +1,11 @@
 {
-  "status": "The previous two cases passed before dynamic M dispatch. All three cases, including fp8-m32k-g8, now require independent speedups and await Ascend verification.",
+  "status": "Dynamic M and G passed offline reuse and address checks. All three speedups and numerical correctness await Ascend verification.",
+  "dynamic_m_and_groups": {
+    "change": "One 56-AIV packer and one 28-core GEMM. Both axes are dynamic. Each pair can take opposite 128-column halves of a 256-column tile at runtime when the modeled reduction in work on the busiest core is at least 10%.",
+    "memory": "Both widths share three L1 stages for operands and two for scales, totaling 432 KiB per core. Separate conditional pipelines exceeded L1 capacity during offline lowering.",
+    "offline_check": "JIT with source lowering in place of device compilation reused both kernels across 14 calls. The generated address arithmetic covered every 256x128 output region exactly once across 1276 layouts with group counts 1 through 127.",
+    "device_check": "The small case previously used four operand stages and a 40-AIV launch. Compare combined-wide and combined, then check all three paired native comparisons."
+  },
   "dynamic_m": {
     "reference_log": "fp8-20261215-161759.log",
     "reference_pytest_us": {
