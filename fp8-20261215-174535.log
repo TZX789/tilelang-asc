@@ -1,0 +1,323 @@
+grep: write error: Broken pipe
+============================= test session starts ==============================
+platform linux -- Python 3.12.14, pytest-9.1.1, pluggy-1.6.0 -- /usr/local/python3.12.14/bin/python
+cachedir: .pytest_cache
+rootdir: /home/x00933219/tilelang-tzx/tilelang-asc/examples
+configfile: pytest.ini
+plugins: durations-1.9.0, xdist-3.8.0, timeout-2.5.0, platformdirs-4.12.4, anyio-4.15.1
+collecting ... grep: write error: Broken pipe
+collected 5 items
+
+test_fp8_schedule.py::test_dynamic_m_and_groups_reuse_kernels [17:45:50] /home/x00933219/tilelang-tzx/tilelang-asc/src/ascend/transform/auto_schedule.cc:702: Warning: Python Z3 scheduler failed with exception: Z3 scheduling failed: solver returned unsat, falling back to topological sort
+2026-12-15 17:45:45  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:137): TileLang begins to compile kernel `kernel` with `out_idx=None`
+2026-12-15 17:45:54  [TileLang:tilelang.jit.kernel:INFO] (kernel.py:145): TileLang completes to compile kernel `kernel`
+[reuse] dynamic M and G share one GEMM and one scale kernel PASS
+PASSED
+test_fp8_schedule.py::test_fp8_schedule[fp8-m1024-g1-ragged0] [oracle] fp8-m1024-g1 exact unit + nonuniform scales and changed psums PASS
+PASSED
+test_fp8_schedule.py::test_fp8_schedule[fp8-m8k-g8-ragged1] [oracle] fp8-m8k-g8 exact unit + nonuniform scales and changed psums PASS
+PASSED
+test_fp8_schedule.py::test_fp8_schedule[fp8-m32k-g8-ragged2] [oracle] fp8-m32k-g8 exact unit + nonuniform scales and changed psums PASS
+PASSED
+test_fp8_schedule.py::test_fp8_schedule[fp8-scale-reuse-ragged3] [oracle] fp8-scale-reuse exact unit + nonuniform scales and changed psums PASS
+PASSED
+
+===================================================== fixture duration top =====================================================
+total          name                                                                            num med            max           
+0:00:00.000605 grand total                                                                      10 0:00:00.000032 0:00:00.000315
+==================================================== test call duration top ====================================================
+total          name                                                                            num med            max           
+0:00:11.842461 ascend/mgroupgemm/test_fp8_schedule.py::test_dynamic_m_and_groups_reuse_kernels   1 0:00:11.842461 0:00:11.842461
+0:00:02.043179 ascend/mgroupgemm/test_fp8_schedule.py::test_fp8_schedule                         4 0:00:00.470961 0:00:01.052945
+0:00:13.885640 grand total                                                                       5 0:00:06.156711 0:00:11.842461
+=================================================== test setup duration top ====================================================
+total          name                                                                            num med            max           
+0:00:00.001113 grand total                                                                       5 0:00:00.000207 0:00:00.000271
+================================================== test teardown duration top ==================================================
+total          name                                                                            num med            max           
+0:00:00.000528 grand total                                                                       5 0:00:00.000132 0:00:00.000182
+============================== 5 passed in 18.16s ==============================
+============================= test session starts ==============================
+platform linux -- Python 3.12.14, pytest-9.1.1, pluggy-1.6.0 -- /usr/local/python3.12.14/bin/python
+cachedir: .pytest_cache
+rootdir: /home/x00933219/tilelang-tzx/tilelang-asc/examples
+configfile: pytest.ini
+plugins: durations-1.9.0, xdist-3.8.0, timeout-2.5.0, platformdirs-4.12.4, anyio-4.15.1
+collecting ... grep: write error: Broken pipe
+collected 6 items / 3 deselected / 3 selected
+
+test_mgroupgemm_baseline.py::test_mgroupgemm_perf_vs_grouped_matmul[mgbl_fp8-m8k-g8] [baseline-probe] 命中入口: torch.ops.npu.npu_grouped_matmul
+  schema args: ['x', 'weight', 'bias', 'scale', 'offset', 'antiquant_scale', 'antiquant_offset', 'per_token_scale', 'group_list', 'activation_input', 'activation_quant_scale', 'activation_quant_offset', 'split_item', 'group_type', 'group_list_type', 'act_type', 'tuning_config', 'output_dtype', 'x_dtype', 'weight_dtype', 'scale_dtype', 'per_token_scale_dtype']
+[baseline] mgbl_fp8-m8k-g8 torch.ops.npu.npu_grouped_matmul [w3(g,K,N) [fp8-3Dw+pc-scale]]: 分组对照 PASS
+  round 1/5: tilelang 154.044 us | ops 156.658 us
+  round 2/5: tilelang 154.007 us | ops 156.654 us
+  round 3/5: tilelang 154.076 us | ops 156.647 us
+  round 4/5: tilelang 154.135 us | ops 156.806 us
+  round 5/5: tilelang 154.005 us | ops 156.666 us
+[perf][tilelang] mgroupgemm_mgbl_fp8-m8k-g8: 154.044 us | 669.2 TFLOPS
+[perf][ops-transformer] mgroupgemm_mgbl_fp8-m8k-g8: 156.658 us | 658.0 TFLOPS (torch.ops.npu.npu_grouped_matmul)
+[perf][compare] mgroupgemm_mgbl_fp8-m8k-g8: ops/tilelang = 1.02x (tilelang faster)
+PASSED
+test_mgroupgemm_baseline.py::test_mgroupgemm_perf_vs_grouped_matmul[mgbl_fp8-m32k-g8] [baseline] mgbl_fp8-m32k-g8 torch.ops.npu.npu_grouped_matmul [w3(g,K,N) [fp8-3Dw+pc-scale]]: 分组对照 PASS
+  round 1/5: tilelang 565.638 us | ops 596.296 us
+  round 2/5: tilelang 565.623 us | ops 596.311 us
+  round 3/5: tilelang 565.733 us | ops 596.162 us
+  round 4/5: tilelang 565.743 us | ops 596.161 us
+  round 5/5: tilelang 565.611 us | ops 596.264 us
+[perf][tilelang] mgroupgemm_mgbl_fp8-m32k-g8: 565.638 us | 728.9 TFLOPS
+[perf][ops-transformer] mgroupgemm_mgbl_fp8-m32k-g8: 596.264 us | 691.5 TFLOPS (torch.ops.npu.npu_grouped_matmul)
+[perf][compare] mgroupgemm_mgbl_fp8-m32k-g8: ops/tilelang = 1.05x (tilelang faster)
+PASSED
+test_mgroupgemm_baseline.py::test_mgroupgemm_perf_vs_grouped_matmul[mgbl_fp8-m1024-g1] [baseline] mgbl_fp8-m1024-g1 torch.ops.npu.npu_grouped_matmul [w3(g,K,N) [fp8-3Dw+pc-scale]]: 分组对照 PASS
+  round 1/5: tilelang 28.368 us | ops 28.227 us
+  round 2/5: tilelang 28.328 us | ops 28.181 us
+  round 3/5: tilelang 28.540 us | ops 28.302 us
+  round 4/5: tilelang 28.393 us | ops 28.164 us
+  round 5/5: tilelang 28.477 us | ops 28.220 us
+[perf][tilelang] mgroupgemm_mgbl_fp8-m1024-g1: 28.393 us | 453.8 TFLOPS
+[perf][ops-transformer] mgroupgemm_mgbl_fp8-m1024-g1: 28.220 us | 456.6 TFLOPS (torch.ops.npu.npu_grouped_matmul)
+[perf][compare] mgroupgemm_mgbl_fp8-m1024-g1: ops/tilelang = 0.99x (ops-transformer faster)
+FAILED
+
+=================================== FAILURES ===================================
+__________ test_mgroupgemm_perf_vs_grouped_matmul[mgbl_fp8-m1024-g1] ___________
+
+cfg = {'label': 'fp8-m1024-g1', 'ends': [1024], 'N': 4096, 'K': 1536, ...}
+npu_device = device(type='npu')
+native_entry = ('torch.ops.npu.npu_grouped_matmul', <OpOverloadPacket(op='npu.npu_grouped_matmul')>, ['x', 'weight', 'bias', 'scale', 'offset', 'antiquant_scale', ...])
+
+    @pytest.mark.parametrize("cfg", _BASELINE_CASES,
+                             ids=[f"mgbl_{c['label']}" for c in _BASELINE_CASES])
+    def test_mgroupgemm_perf_vs_grouped_matmul(cfg, npu_device, native_entry):
+        """tilelang m_grouped_bf16_gemm_nt vs aclnnGroupedMatmulV5 (M 轴分组同数据)."""
+        tag = f"mgbl_{cfg['label']}"
+        if cfg.get("large") and os.environ.get("MGEMM_LARGE") != "1":
+            pytest.skip("设置 MGEMM_LARGE=1 启用 m64k 大点对标")
+        fp8 = bool(cfg.get("fp8", False))
+        built = _build_grouped(cfg, fp8=fp8)
+        m_alloc, N, K = built["m_alloc"], built["N"], built["K"]
+        bounds = built["bounds"]
+        mgs = [e - s for s, e in bounds]
+        m_total = sum(mgs)
+    
+        a = built["a"].to(npu_device)          # tilelang: aligned 打包 [m_alloc, K]
+        b3 = built["b"].to(npu_device)         # [G, N, K]
+        layout = built["layout"].to(npu_device)
+        d_tl = torch.empty((m_alloc, N), dtype=torch.bfloat16, device=npu_device)
+        if fp8:
+            sfa = built["sfa"].to(npu_device)
+            sfb = built["sfb"].to(npu_device)
+    
+            def tl_fn(sfa=sfa, sfb=sfb):
+                return m_grouped_fp8_gemm_nt_contiguous((a, sfa), (b3, sfb), d_tl, layout)
+        else:
+            def tl_fn():
+                return m_grouped_bf16_gemm_nt_contiguous(a, b3, d_tl, layout)
+        tl_fn()
+        torch.npu.synchronize()
+    
+        if native_entry is None:
+            us = _bench_us(tl_fn)
+            print(f"[perf][tilelang] mgroupgemm_{tag}: {us:.3f} us (native 入口未命中, 仅 TL)")
+            pytest.skip("npu_grouped_matmul / grouped_matmul 入口不可用 (见 [baseline-probe])")
+        source, fn, schema_args = native_entry
+    
+        # native 输入: 密集打包 (从同一 tilelang A 按有效行拼接)
+        a_cpu = built["a"]
+        x_dense = torch.cat([a_cpu[s:e] for s, e in bounds if e > s]).contiguous().to(npu_device)
+    
+        call, desc, y = None, None, None
+        errors = []
+        import itertools
+    
+        gl_cumsum = torch.tensor(list(itertools.accumulate(mgs)),
+                                 dtype=torch.int64, device=npu_device)
+        gl_counts = torch.tensor(mgs, dtype=torch.int64, device=npu_device)
+        x_groups = [x_dense[o:o + mg].contiguous() for o, mg in
+                    zip(itertools.accumulate([0] + mgs), mgs)]
+        if fp8:  # native 静态量化 scale: 单位 per-channel / per-tensor 两种形态
+            sfb_groups = [torch.ones(N, dtype=torch.float32, device=npu_device)
+                          for _ in mgs]
+            sfb_3d = [torch.ones(len(mgs), N, dtype=torch.float32, device=npu_device)]
+        else:
+            sfb_groups = sfb_3d = None
+    
+        for vdesc, w3v, w_groups in (
+            ("w3(g,N,K)", b3, [b3[g] for g in range(len(mgs))]),
+            ("w3(g,K,N)", b3.transpose(1, 2).contiguous(),
+             [b3[g].transpose(0, 1).contiguous() for g in range(len(mgs))]),
+        ):
+            for cand, kdesc in _make_calls(fn, x_dense, x_groups, w3v, w_groups,
+                                           gl_cumsum, gl_counts, schema_args,
+                                           fp8=fp8, sfb_groups=sfb_groups, sfb_3d=sfb_3d):
+                try:
+                    out = cand()
+                    torch.npu.synchronize()
+                except Exception as exc:
+                    errors.append(f"{vdesc}[{kdesc}]: {str(exc)[:400]}")
+                    continue
+                got = _as_matrix(out, m_total, N)
+                if got is None:
+                    shapes = (type(out).__name__ if not torch.is_tensor(out)
+                              else tuple(out.shape))
+                    errors.append(f"{vdesc}[{kdesc}]: 输出无法归一为 ({m_total},{N}): {shapes}")
+                    continue
+                call, y, desc = cand, got, f"{vdesc} [{kdesc}]"
+                break
+            if call is not None:
+                break
+    
+        if call is None or y is None:
+            us = _bench_us(tl_fn)
+            print(f"[perf][tilelang] mgroupgemm_{tag}: {us:.3f} us "
+                  f"(native 变体全失败: {' | '.join(errors[:3]) or '签名不可适配'})")
+            pytest.skip(f"{source} 调用适配失败")
+    
+        # 分片对照: native 密集 vs tilelang psum 对齐
+        problems = []
+        doff = 0
+        for (s, e) in bounds:
+            mg = e - s
+            if mg <= 0:
+                continue
+            seg_n = y[doff:doff + mg].float().cpu()
+            seg_t = d_tl[s:e].float().cpu()
+            close = torch.isclose(seg_n, seg_t, rtol=3e-2, atol=3e-2)
+            frac = float(close.float().mean())
+            if frac < 0.995:
+                problems.append(f"group[{s},{e}) fulfill={frac:.4f} "
+                                f"max_abs={(seg_n - seg_t).abs().max():.4g}")
+            doff += mg
+        total_note = "OK" if not problems else "; ".join(problems[:3])
+        print(f"[baseline] {tag} {source} [{desc}]: 分组对照 {'PASS' if not problems else total_note}")
+        if problems:
+            pytest.fail(f"native grouped_matmul vs tilelang 不一致:\n" + "\n".join(problems))
+    
+        rounds = max(1, int(os.environ.get("PERF_ROUNDS") or "1"))
+        tl_times, ops_times = [], []
+        for i in range(rounds):
+            if i % 2 == 0:
+                tl_us, ops_us = _bench_us(tl_fn), _bench_us(call)
+            else:
+                ops_us, tl_us = _bench_us(call), _bench_us(tl_fn)
+            tl_times.append(tl_us)
+            ops_times.append(ops_us)
+            if rounds > 1:
+                print(f"  round {i + 1}/{rounds}: tilelang {tl_us:.3f} us | ops {ops_us:.3f} us")
+        tl = statistics.median(tl_times)
+        ops = statistics.median(ops_times)
+        ratio = ops / tl if tl > 0 else float("inf")
+        verdict = "tilelang faster" if ratio >= 1 else "ops-transformer faster"
+        flops = 2.0 * m_total * N * K
+        print(f"[perf][tilelang] mgroupgemm_{tag}: {tl:.3f} us | "
+              f"{flops / (tl * 1e-6) / 1e12:.1f} TFLOPS")
+        print(f"[perf][ops-transformer] mgroupgemm_{tag}: {ops:.3f} us | "
+              f"{flops / (ops * 1e-6) / 1e12:.1f} TFLOPS ({source})")
+        print(f"[perf][compare] mgroupgemm_{tag}: ops/tilelang = {ratio:.2f}x ({verdict})")
+        assert tl > 0 and ops > 0
+        if os.environ.get("PERF_ASSERT_FASTER") == "1":
+>           assert ratio > 1.0, f"tilelang mgroupgemm 未优于 ops-transformer: {ratio:.2f}x"
+E           AssertionError: tilelang mgroupgemm 未优于 ops-transformer: 0.99x
+E           assert 0.9939132284613804 > 1.0
+
+test_mgroupgemm_baseline.py:335: AssertionError
+=============================== warnings summary ===============================
+../../../../../../../usr/local/python3.12.14/lib/python3.12/site-packages/torch/jit/_script.py:362: 14 warnings
+  /usr/local/python3.12.14/lib/python3.12/site-packages/torch/jit/_script.py:362: DeprecationWarning: `torch.jit.script_method` is deprecated. Please switch to `torch.compile` or `torch.export`.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /home/x00933219/tilelang-tzx/tilelang-asc/.tilelang-harness/mgroupgemm-fp8/runs/pytest-20261215-174535/comparison.xml -
+======================================================== fixture duration top ========================================================
+total          name                                                                                  num med            max           
+0:00:00.000396 grand total                                                                             5 0:00:00.000121 0:00:00.000121
+======================================================= test call duration top =======================================================
+total          name                                                                                  num med            max           
+0:00:22.716149 ascend/mgroupgemm/test_mgroupgemm_baseline.py::test_mgroupgemm_perf_vs_grouped_matmul   3 0:00:07.945452 0:00:08.345864
+0:00:22.716149 grand total                                                                             3 0:00:07.945452 0:00:08.345864
+====================================================== test setup duration top =======================================================
+total          name                                                                                  num med            max           
+0:00:00.000731 grand total                                                                             3 0:00:00.000215 0:00:00.000319
+===================================================== test teardown duration top =====================================================
+total          name                                                                                  num med            max           
+0:00:00.000302 grand total                                                                             3 0:00:00.000108 0:00:00.000140
+=========== 1 failed, 2 passed, 3 deselected, 14 warnings in 27.08s ============
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+grep: write error: Broken pipe
+[env] Ascend950PR_9579 cores=28 torch=2.10.0+cpu torch_npu=2.10.0 tilelang=0.1.15+cpu.gitdf67443a origin=/usr/local/python3.12.14/lib/python3.12/site-packages/tilelang/__init__.py
+[baseline-probe] 命中入口: torch.ops.npu.npu_grouped_matmul
+  schema args: ['x', 'weight', 'bias', 'scale', 'offset', 'antiquant_scale', 'antiquant_offset', 'per_token_scale', 'group_list', 'activation_input', 'activation_quant_scale', 'activation_quant_offset', 'split_item', 'group_type', 'group_list_type', 'act_type', 'tuning_config', 'output_dtype', 'x_dtype', 'weight_dtype', 'scale_dtype', 'per_token_scale_dtype']
+[native] fp8-m1024-g1 torch.ops.npu.npu_grouped_matmul KN fp8-3Dw+pc-scale
+[native] fp8-m8k-g8 torch.ops.npu.npu_grouped_matmul KN fp8-3Dw+pc-scale
+[native] fp8-m32k-g8 torch.ops.npu.npu_grouped_matmul KN fp8-3Dw+pc-scale
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m1024-g1 original-1 31.658 us aic_mad=81.1% aic_scalar=11.9% aic_mte1=34.1% aic_mte2=72.5% aic_fixpipe=32.2% aiv_vec=2.4% aiv_mte2=2.0% aiv_mte3=6.7%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m1024-g1 original-2 31.697 us aic_mad=80.9% aic_scalar=12.2% aic_mte1=34.0% aic_mte2=71.9% aic_fixpipe=32.1% aiv_vec=2.4% aiv_mte2=2.0% aiv_mte3=6.4%
+[noise] fp8-m1024-g1 A/A delta=0.12%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m1024-g1 joint-pack-only 29.951 us aic_mad=80.9% aic_scalar=12.0% aic_mte1=34.0% aic_mte2=72.4% aic_fixpipe=32.1% aiv_vec=1.2% aiv_mte2=1.9% aiv_mte3=6.6%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m1024-g1 gemm-only-change 30.489 us aic_mad=79.0% aic_scalar=11.6% aic_mte1=51.5% aic_mte2=89.8% aic_fixpipe=53.5% aiv_vec=36.1% aiv_mte2=29.8% aiv_mte3=11.2%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m1024-g1 combined-wide 28.832 us aic_mad=84.6% aic_scalar=8.9% aic_mte1=35.2% aic_mte2=78.1% aic_fixpipe=36.7% aiv_vec=14.6% aiv_mte2=23.6% aiv_mte3=9.2%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m1024-g1 combined 28.528 us aic_mad=79.1% aic_scalar=11.8% aic_mte1=51.5% aic_mte2=89.5% aic_fixpipe=53.5% aiv_vec=14.1% aiv_mte2=22.8% aiv_mte3=8.8%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m1024-g1 ops 28.366 us aic_mad=70.2% aic_scalar=38.1% aic_mte1=23.4% aic_mte2=55.4% aic_fixpipe=42.5% aiv_vec=8.1% aiv_mte2=6.2% aiv_mte3=9.2%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m8k-g8 original-1 158.372 us aic_mad=95.9% aic_scalar=6.3% aic_mte1=40.4% aic_mte2=90.1% aic_fixpipe=38.0% aiv_vec=2.2% aiv_mte2=2.2% aiv_mte3=7.4%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m8k-g8 original-2 158.456 us aic_mad=95.9% aic_scalar=6.3% aic_mte1=40.4% aic_mte2=90.2% aic_fixpipe=38.0% aiv_vec=2.2% aiv_mte2=2.2% aiv_mte3=7.5%
+[noise] fp8-m8k-g8 A/A delta=0.05%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m8k-g8 joint-pack-only 155.291 us aic_mad=95.9% aic_scalar=6.3% aic_mte1=40.4% aic_mte2=90.1% aic_fixpipe=38.0% aiv_vec=1.1% aiv_mte2=2.8% aiv_mte3=7.7%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m8k-g8 gemm-only-change 157.688 us aic_mad=96.5% aic_scalar=9.0% aic_mte1=40.5% aic_mte2=91.4% aic_fixpipe=41.5% aiv_vec=41.5% aiv_mte2=44.6% aiv_mte3=15.2%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m8k-g8 combined 154.426 us aic_mad=96.5% aic_scalar=9.0% aic_mte1=40.5% aic_mte2=91.2% aic_fixpipe=41.3% aiv_vec=27.3% aiv_mte2=68.4% aiv_mte3=20.9%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m8k-g8 ops 156.653 us aic_mad=94.9% aic_scalar=32.0% aic_mte1=29.3% aic_mte2=72.3% aic_fixpipe=56.4% aiv_vec=10.2% aiv_mte2=4.4% aiv_mte3=11.6%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m32k-g8 original-1 569.633 us aic_mad=99.0% aic_scalar=5.6% aic_mte1=41.7% aic_mte2=82.4% aic_fixpipe=39.4% aiv_vec=0.9% aiv_mte2=1.2% aiv_mte3=7.1%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m32k-g8 original-2 569.583 us aic_mad=99.0% aic_scalar=5.5% aic_mte1=41.7% aic_mte2=82.7% aic_fixpipe=39.4% aiv_vec=1.0% aiv_mte2=1.2% aiv_mte3=7.2%
+[noise] fp8-m32k-g8 A/A delta=0.01%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m32k-g8 joint-pack-only 566.735 us aic_mad=99.0% aic_scalar=5.5% aic_mte1=41.7% aic_mte2=82.7% aic_fixpipe=39.4% aiv_vec=0.5% aiv_mte2=1.3% aiv_mte3=7.2%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m32k-g8 gemm-only-change 568.360 us aic_mad=99.2% aic_scalar=8.8% aic_mte1=41.6% aic_mte2=82.3% aic_fixpipe=42.0% aiv_vec=53.1% aiv_mte2=64.2% aiv_mte3=20.3%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m32k-g8 combined 565.875 us aic_mad=99.2% aic_scalar=8.8% aic_mte1=41.6% aic_mte2=82.3% aic_fixpipe=42.0% aiv_vec=29.2% aiv_mte2=78.7% aiv_mte3=22.7%
+[WARN]FormatFeatureList,feature_mgr.cpp:55:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[diag] fp8-m32k-g8 ops 596.503 us aic_mad=98.5% aic_scalar=30.4% aic_mte1=30.4% aic_mte2=72.0% aic_fixpipe=58.4% aiv_vec=10.6% aiv_mte2=3.2% aiv_mte3=13.1%
+Pytest comparison failed. Skipping formal promotion.
