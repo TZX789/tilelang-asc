@@ -10,7 +10,7 @@ def make_cast():
     cols = 8192
     tile_rows = 2
     pairs = rows // (2 * tile_rows)
-    lanes = 128  # One 256-byte BF16 register.
+    lanes = 64  # One 256-byte FP32 register after widening.
 
     @T.prim_func
     def bf16_to_fp8(A: T.Tensor((rows, cols), T.bfloat16), B: T.Tensor((rows, cols), T.float8_e4m3fn)):
@@ -22,13 +22,18 @@ def make_cast():
                 row = ((step * cores + core) * 2 + sid) * tile_rows
                 T.copy(A[row : row + tile_rows, :], src)
                 with T.SimdVF():
-                    mask = T.simd.pset(8)
+                    lo = T.simd.vdup(-448.0, "float32")
+                    hi = T.simd.vdup(448.0, "float32")
                     for r in range(tile_rows):
                         for i in range(cols // lanes):
-                            x = T.simd.vld(src[r, i * lanes])
-                            # Narrowing writes even bytes. Pack them into 128 consecutive FP8 values.
-                            y = T.simd.vcvt(x, "float8_e4m3fn", mask, round="ROUND_R", sat=True)
-                            T.simd.vsts(dst[r, i * lanes], y, mask, dist="PK_B16")
+                            # The direct BF16 -> E4M3 path faults on the 950PR_9579.
+                            x = T.simd.vld(src[r, i * lanes], dist="UNPK_B16")
+                            f = T.simd.vcvt(x, "float32", part=0)
+                            # Explicit saturation preserves NaNs and signed zero.
+                            lower = T.simd.vsel(lo, f, T.simd.vcmp(f, lo, op="lt"))
+                            clipped = T.simd.vsel(hi, lower, T.simd.vcmp(f, hi, op="gt"))
+                            y = T.simd.vcvt(clipped, "float8_e4m3fn", round="ROUND_R", sat=True)
+                            T.simd.vsts(dst[r, i * lanes], y, dist="PK4_B32")
                 T.copy(dst, B[row : row + tile_rows, :])
 
     return bf16_to_fp8

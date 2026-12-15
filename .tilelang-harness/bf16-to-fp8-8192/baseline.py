@@ -12,9 +12,13 @@ def serial_cast(A: T.Tensor((8192, 8192), T.bfloat16), B: T.Tensor((8192, 8192),
             row = step * 56 + worker
             T.copy(A[row, :], src)
             with T.SimdVF():
-                mask = T.simd.pset(8)
-                for i in range(64):
-                    x = T.simd.vld(src[i * 128])
-                    y = T.simd.vcvt(x, "float8_e4m3fn", mask, round="ROUND_R", sat=True)
-                    T.simd.vsts(dst[i * 128], y, mask, dist="PK_B16")
+                lo = T.simd.vdup(-448.0, "float32")
+                hi = T.simd.vdup(448.0, "float32")
+                for i in range(128):
+                    x = T.simd.vld(src[i * 64], dist="UNPK_B16")
+                    f = T.simd.vcvt(x, "float32", part=0)
+                    lower = T.simd.vsel(lo, f, T.simd.vcmp(f, lo, op="lt"))
+                    clipped = T.simd.vsel(hi, lower, T.simd.vcmp(f, hi, op="gt"))
+                    y = T.simd.vcvt(clipped, "float8_e4m3fn", round="ROUND_R", sat=True)
+                    T.simd.vsts(dst[i * 64], y, dist="PK4_B32")
             T.copy(dst, B[row, :])

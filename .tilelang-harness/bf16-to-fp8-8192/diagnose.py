@@ -1,4 +1,4 @@
-"""Isolate the 507015 preflight failure. Run from the TileLang checkout root."""
+"""Check both corrected paths. Use --probe mixed-via-fp32 for the unclamped control."""
 
 import os
 from pathlib import Path
@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-CASES = ("mixed-via-fp32", "serial-direct", "mixed-direct-finite", "mixed-direct")
+CASES = ("serial-saturated", "mixed-saturated-finite", "mixed-saturated")
 
 
 def via_fp32():
@@ -48,12 +48,14 @@ def probe(name, lower_only):
     from bench import compare, make_input, reference
     from examples.ascend.example_bf16_to_fp8_8192 import make_cast
 
-    if name == "serial-direct":
+    if name == "serial-saturated":
         program = serial_cast
     elif name == "mixed-via-fp32":
         program = via_fp32()
-    else:
+    elif name in CASES:
         program = make_cast()
+    else:
+        raise ValueError(f"Unknown probe: {name}")
     if lower_only:
         source = tilelang.lower(program, target="ascend", enable_device_compile=False).kernel_source
     else:
@@ -89,11 +91,11 @@ def probe(name, lower_only):
 if __name__ == "__main__":
     lower_only = "--lower-only" in sys.argv
     if "--probe" in sys.argv:
+        sys.path[:0] = [str(ROOT / ".agents/skills/tilelang-optimize/runtime/python"), str(ROOT)]
         probe(sys.argv[sys.argv.index("--probe") + 1], lower_only)
     else:
         # A device exception can invalidate the process's NPU context.
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", ASCEND_SLOG_PRINT_TO_STDOUT="1", ASCEND_GLOBAL_LOG_LEVEL="3")
-        env["PYTHONPATH"] = os.pathsep.join([str(ROOT / ".agents/skills/tilelang-optimize/runtime/python"), str(ROOT), env.get("PYTHONPATH", "")])
         statuses = {}
         for case in CASES:
             print(f"\n=== {case} ===", flush=True)
