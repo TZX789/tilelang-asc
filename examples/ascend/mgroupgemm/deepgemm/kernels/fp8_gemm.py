@@ -51,11 +51,6 @@ def _build_kernel(
     k_grouped = gemm_type == GemmType.KGroupedContiguousWithPsumLayout
     num_groups = T.dynamic("num_groups") if gemm_type != GemmType.Normal else None
 
-    # A full-K scale tile has one producer per output tile. Keep its
-    # version stable across all K iterations and prefetch it just once.
-    preload_sf = m_grouped and config.direct_store and k is not None and k == BLOCK_K * config.sf_k_blocks
-    sf_versions = config.num_l1_sf_stages if preload_sf else (config.num_l1_sf_stages, "write_counter")
-
     def tensor(name, shape, dtype, grouped=False):
         if dtype == "float4_e2m1fn":
             shape, dtype = (*shape[:-1], shape[-1] // 2), "int8"
@@ -139,8 +134,8 @@ def _build_kernel(
                 {
                     l1a: config.num_l1_stages,
                     l1b: config.num_l1_stages,
-                    l1_sfa: sf_versions,
-                    l1_sfb: sf_versions,
+                    l1_sfa: config.num_l1_sf_stages,
+                    l1_sfb: config.num_l1_sf_stages,
                     l0a: config.num_l0_stages,
                     l0b: config.num_l0_stages,
                     epilogue_ub: epilogue_versions,
@@ -175,41 +170,42 @@ def _build_kernel(
                 effective_k = eff_shape_k if k_grouped else shape_k
                 num_k_blocks = T.ceildiv(effective_k, BLOCK_K)
                 m_idx, n_idx, actual_m, actual_n = scheduler.tile()
-                if preload_sf:
+                # Each scale load owns one L1 slot until all K blocks in
+                # the chunk have consumed it, including a short final chunk.
+                for chunk in range(T.ceildiv(num_k_blocks, config.sf_k_blocks)):
+                    first_block = chunk * config.sf_k_blocks
+                    chunk_start = first_block * BLOCK_K
+                    chunk_k = T.min(effective_k - chunk_start, config.sf_k_blocks * BLOCK_K)
+                    sf_pair_idx = (sf_idx_base if k_grouped else 0) + chunk_start // MX_SF_DIVISOR
+                    chunk_sf_pairs = T.ceildiv(chunk_k, MX_SF_DIVISOR)
                     with T.Task():
-                        copy_sfa(gm_sfa, l1_sfa, m_idx, 0, actual_m, sf_pairs_per_chunk)
-                        copy_sfb(gm_sfb, l1_sfb, n_idx, 0, actual_n, sf_pairs_per_chunk, group_idx)
-                for k_block_idx in range(num_k_blocks):
-                    k_within_chunk = k_block_idx % config.sf_k_blocks
-                    local_k_idx = k_block_idx * BLOCK_K
-                    k_idx = (k_idx_base if k_grouped else 0) + local_k_idx
-                    actual_k = T.min(effective_k - local_k_idx, BLOCK_K)
-                    with T.Task():
-                        copy_a(a_operand, l1a, m_idx, k_idx, actual_m, actual_k, batch_idx)
-                        copy_b(b_operand, l1b, n_idx, k_idx, actual_n, actual_k, group_idx if m_grouped else batch_idx)
-                    if not preload_sf and k_within_chunk == 0:
-                        sf_pair_idx = (sf_idx_base if k_grouped else 0) + local_k_idx // MX_SF_DIVISOR
-                        chunk_sf_pairs = T.ceildiv(T.min(effective_k - local_k_idx, config.sf_k_blocks * BLOCK_K), MX_SF_DIVISOR)
+                        copy_sfa(gm_sfa, l1_sfa, m_idx, sf_pair_idx, actual_m, chunk_sf_pairs, batch_idx)
+                        copy_sfb(gm_sfb, l1_sfb, n_idx, sf_pair_idx, actual_n, chunk_sf_pairs, group_idx if m_grouped else batch_idx)
+                    for k_within_chunk in range(T.ceildiv(chunk_k, BLOCK_K)):
+                        k_block_idx = first_block + k_within_chunk
+                        local_k_idx = k_block_idx * BLOCK_K
+                        k_idx = (k_idx_base if k_grouped else 0) + local_k_idx
+                        actual_k = T.min(effective_k - local_k_idx, BLOCK_K)
                         with T.Task():
-                            copy_sfa(gm_sfa, l1_sfa, m_idx, sf_pair_idx, actual_m, chunk_sf_pairs, batch_idx)
-                            copy_sfb(gm_sfb, l1_sfb, n_idx, sf_pair_idx, actual_n, chunk_sf_pairs, group_idx if m_grouped else batch_idx)
-                    compute_k_block(
-                        l1a,
-                        l1b,
-                        l0a,
-                        l0b,
-                        l0c,
-                        k_block_idx,
-                        num_k_blocks,
-                        actual_m,
-                        actual_n,
-                        actual_k,
-                        l1_sfa=l1_sfa,
-                        l1_sfb=l1_sfb,
-                        l0_sfa=l0_sfa,
-                        l0_sfb=l0_sfb,
-                        k_within_chunk=k_within_chunk,
-                    )
+                            copy_a(a_operand, l1a, m_idx, k_idx, actual_m, actual_k, batch_idx)
+                            copy_b(b_operand, l1b, n_idx, k_idx, actual_n, actual_k, group_idx if m_grouped else batch_idx)
+                        compute_k_block(
+                            l1a,
+                            l1b,
+                            l0a,
+                            l0b,
+                            l0c,
+                            k_block_idx,
+                            num_k_blocks,
+                            actual_m,
+                            actual_n,
+                            actual_k,
+                            l1_sfa=l1_sfa,
+                            l1_sfb=l1_sfb,
+                            l0_sfa=l0_sfa,
+                            l0_sfb=l0_sfb,
+                            k_within_chunk=k_within_chunk,
+                        )
                 store_output(
                     l0c,
                     epilogue_ub,

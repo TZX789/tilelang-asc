@@ -1,4 +1,4 @@
-"""Exercise both 28-core FP8 schedules with changing psums and nonuniform scale pairs."""
+"""Exercise optimized and generic FP8 schedules with changing psums and scale pairs."""
 
 import pytest
 
@@ -8,14 +8,20 @@ from test_mgroupgemm import PERF_CASES, _build_grouped, _group_bounds, npu_devic
 from deepgemm import m_grouped_fp8_gemm_nt_contiguous
 
 
+_CASES = {case["label"]: case for case in PERF_CASES}
+# The generic 256x256 schedule loads two full 4096-wide scale chunks,
+# then reuses the first L1 slot for the final 512 K elements.
+_CASES["fp8-scale-reuse"] = dict(label="fp8-scale-reuse", ends=[256], N=256, K=8704, fp8=True)
+
+
 @pytest.mark.parametrize("label,ragged", [
     ("fp8-m1024-g1", [789]),
     ("fp8-m8k-g8", [17, 256, 1535, 3050, 4096, 5090, 6160, 8192]),
+    ("fp8-scale-reuse", [199]),
 ])
 def test_fp8_schedule(label, ragged, npu_device):
     """Exact CPU oracle. Change metadata and scales in place between launches."""
-    cfg = next(c for c in PERF_CASES if c["label"] == label)
-    case = _build_grouped(cfg, fp8=True)
+    case = _build_grouped(_CASES[label], fp8=True)
     a, b, sa, sb, ends = (case[k].to(npu_device) for k in ("a", "b", "sfa", "sfb", "layout"))
     d = torch.empty_like(case["expected"], device=npu_device, dtype=torch.bfloat16)
 
