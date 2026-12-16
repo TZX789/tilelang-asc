@@ -16,8 +16,6 @@ def build_grouped_sf(n, cols, blocks):
     stride = rows + 16
     assert 0 < cols <= 64 and cols % 8 == 0 and n % rows == 0 and MK_ALIGNMENT % rows == 0
     m, g = T.dynamic("m"), T.dynamic("g")
-    a_tiles = m // rows
-    total = a_tiles + g * (n // rows)
 
     @T.prim_func
     def pack_grouped_sf(
@@ -27,9 +25,7 @@ def build_grouped_sf(n, cols, blocks):
         sa: T.Tensor((pairs, m), "int16"),
         sb: T.Tensor((g, pairs, n), "int16"),
     ):
-        # Below the cap each AIV owns one tile. Only a full grid needs
-        # multiple iterations, so the cyclic stride can stay constant.
-        with T.Kernel(T.min(blocks, total)) as core:
+        with T.Kernel(blocks) as core:
             T.assume(m > 0 and m % MK_ALIGNMENT == 0 and g > 0)
             src = T.alloc_shared((rows, 64), "float32")
             bits = T.view(src, dtype="uint32")
@@ -41,6 +37,8 @@ def build_grouped_sf(n, cols, blocks):
             T.annotate_buffer_versions({src: 2, packed: 2, transposed: 2, check: 1})
             with T.SimdVF():
                 S.vsts(check[0], S.vdup(0, "uint32"))
+            a_tiles = m // rows
+            total = a_tiles + g * (n // rows)
             for step in T.Pipelined(T.ceildiv(total - core, blocks), num_stages=2):
                 tile = core + step * blocks
                 base = tile * rows
@@ -49,18 +47,19 @@ def build_grouped_sf(n, cols, blocks):
                 valid = T.alloc_var("int32", init=rows)
                 if tile < a_tiles:
                     T.copy(a[base : base + rows, :], src[:, :cols], l2_cache_ctrl="NOTALLOC_KEEP")
-                    # Search from the aligned interval start, even for its padded
-                    # second half. Cap at the last group so G=1 skips the loop.
-                    # Beyond the last end the clamped row count is already zero.
+                    # Each aligned interval belongs to at most one group. Search
+                    # from its start so the second half can be entirely padding.
                     lo = T.alloc_var("int32", init=0)
-                    hi = T.alloc_var("int32", init=g - 1)
+                    hi = T.alloc_var("int32", init=g)
                     while lo < hi:
                         mid = (lo + hi) // 2
                         if ends[mid] <= base // MK_ALIGNMENT * MK_ALIGNMENT:
                             lo = mid + 1
                         else:
                             hi = mid
-                    valid = T.max(0, T.min(rows, ends[lo] - base))
+                    valid = 0
+                    if lo < g:
+                        valid = T.max(0, T.min(rows, ends[lo] - base))
                 else:
                     T.copy(b[group, col : col + rows, :], src[:, :cols], l2_cache_ctrl="NOTALLOC_KEEP")
                 with T.SimdVF():

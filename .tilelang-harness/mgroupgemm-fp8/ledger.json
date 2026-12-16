@@ -1,5 +1,30 @@
 {
-  "status": "The shorter lookup passed correctness but lost 19 of 20 rounds on 1K. Final-wave splitting is pending device verification.",
+  "status": "The reduced schedule needs a new device run. The recorded 60 wins belong to the full schedule at 191b379e.",
+  "reduced_schedule": {
+    "reference": "fp8-20261215-183225.log",
+    "keep": "Joint scale packing saved 2.048 us at 1K and 3.270 us at 8K in the packing-only diagnostic. Direct BF16 stores with wide tiles measured 28.536 us versus 29.656 us with packing alone at 1K. Splitting only the last wave brought that to 24.913 us. Keep runtime M and G, and the compatible scale chunk loop.",
+    "remove": "Restore the fixed 56-AIV packer and guarded group search from 5d0888f0. In separate 1K runs the grid cap saved 0.263 us (0.93%) and the shorter lookup had no consistent benefit. These are cross-run estimates, not isolated effects under the final schedule.",
+    "offline_check": "Ascend source lowering reused one GEMM and one packer over 16 calls. The GEMM matched the previous source byte for byte with a local topological scheduling fallback. Host execution of the generated group lookup matched 16,256 layouts. Test logic replayed the logged rounds from 181730 and 183225, catching the former 1K loss. No new device timings.",
+    "device_check": "Run test_fp8_schedule.py and test_fp8_performance.py on the 28-core Ascend 950PR. Check exact TileLang results, native per-group accuracy and strictly faster median device time for each of the three FP8 cases. The 8K reference has the smallest margin of 2.583 us. Keep scale conversion in the timed call."
+  },
+  "verified_result": {
+    "revision": "191b379edb60352e571e36aa395d65b720f397ee",
+    "log": "fp8-20261215-183225.log",
+    "run": "20261215T183441Z-p847363",
+    "generation": "5a3b04d4cafe46aebccb1f062be57b3d",
+    "official_comparison": true,
+    "promoted": false,
+    "promoted_groups": ["single"],
+    "clocks_verified": false,
+    "checks": "Six correctness and reuse tests passed. All 13 candidate file hashes matched. No AICPU fallback. The profiler reported missing ACL-to-NPU flow events but captured both candidate tasks.",
+    "pytest_rounds_per_case": 20,
+    "pytest_medians_us_and_harness_results": {
+      "fp8-m1024-g1": {"tilelang": 24.967, "ops": 28.231, "wins": 20, "harness_speedup": 1.12653, "max_abs": 0},
+      "fp8-m8k-g8": {"tilelang": 154.050, "ops": 156.633, "wins": 20, "harness_speedup": 1.00952, "max_abs": 0},
+      "fp8-m32k-g8": {"tilelang": 565.699, "ops": 596.392, "wins": 20, "harness_speedup": 1.01397, "max_abs": 0}
+    },
+    "decision": "Keep the tested split condition of fewer than five full waves. The 1K median fell by 3.362 us from the all-split implementation. Both G=8 medians moved by less than 0.04 us. The harness improved its single-group score but retained the previous aggregate record."
+  },
   "final_wave": {
     "reference_log": "fp8-20261215-181730.log",
     "reference_revision": "23f405a7",

@@ -15,7 +15,10 @@ with tarfile.open(out, "w:gz") as archive:
     def add(src, rel):
         archive.add(src, arcname=str(Path(project.name) / rel), recursive=False)
 
-    for name in ("test_mgroupgemm.py", "test_mgroupgemm_baseline.py", "test_fp8_schedule.py", "build_heuristics.py"):
+    for name in (
+        "test_mgroupgemm.py", "test_mgroupgemm_baseline.py", "test_fp8_schedule.py",
+        "test_fp8_performance.py", "build_heuristics.py",
+    ):
         add(operator / name, name)
     for source in sorted((operator / "deepgemm").rglob("*")):
         if source.suffix in (".py", ".pyx"):
