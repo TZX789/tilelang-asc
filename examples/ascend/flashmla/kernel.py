@@ -10,14 +10,6 @@ import tilelang.ascend.language as T
 from tilelang.layout import make_ascend_compact_nz_layout, make_ascend_l0c_layout, make_ascend_major_k_layout, make_ascend_major_mn_layout
 from examples.ascend.flashmla.quantization import dequantize
 
-_A6_ARCHES = ("dav-9201", "dav-9202", "dav-920r1", "dav-920r2")
-
-
-def _is_a6_arch():
-    from tilelang.contrib.bisheng import get_npu_arch
-
-    return get_npu_arch() in _A6_ARCHES
-
 
 def sparse_attention(
     nq,
@@ -38,10 +30,7 @@ def sparse_attention(
     extra_storage_bytes=1,
     cache_hint=0,
     pipeline_stages=True,
-    a6=None,
 ):
-    if a6 is None:
-        a6 = _is_a6_arch()
     if nq <= 0 or nk <= 0 or topk <= 0 or topk % 64:
         raise ValueError("nq/nk must be positive and topk a positive multiple of 64")
     if kv_format not in ("bf16", "fp8") or extra_format not in ("fp8", "fp4"):
@@ -70,13 +59,12 @@ def sparse_attention(
     query_mask_stride = index_group // 2 + 32
     # A6 (Ascend 960DT) pairs each AIC with a single AIV (1:1 core ratio), so
     # hardware dual-destination copies and a second sub-core are unavailable.
-    # Each block then owns one 32-head query group and its single AIV gathers
-    # the full 64-token KV tile; dav-3510 keeps 64 heads per block split across
-    # two AIVs that each gather half of the KV tile.
-    head_groups = 2 if a6 else 1
+    # Each block owns one 32-head query group and its single AIV gathers the
+    # full 64-token KV tile.
+    head_groups = 2
     grid = min(nq, 32) * head_groups
-    m_rows = 32 if a6 else 64
-    kv_rows = 64 if a6 else 32
+    m_rows = 32
+    kv_rows = 64
     nz_rows = kv_rows + 1
 
     @T.macro
@@ -175,7 +163,11 @@ def sparse_attention(
     @T.macro
     def scale_output_vf(add, d, factors, out, accum):
         with T.SimdVF():
-            for r in T.unroll(32, unroll_factor=1):
+            # A6: keep this loop fully unrolled. A `#pragma unroll 1` VF loop
+            # whose store stride reaches 2048 B (one accum row) computes a
+            # negative UB address after the first iteration in the A6
+            # toolchain/simulator, so only row 0 would be written.
+            for r in T.unroll(32):
                 factor5 = T.simd.vld(factors[r * 2], "BRC_B32")
                 for j in T.unroll(2):
                     cur = T.alloc_var("float32x64", init=T.simd.vld(out[r, j * 64]))
@@ -349,18 +341,13 @@ def sparse_attention(
 
     @T.macro
     def attention_body(Q, KV, Indices, Sink, Lengths, ExtraKV, ExtraIndices, ExtraLengths, O, Max, LSE):
-        with T.MixedKernel(grid, sids=1 if a6 else 2) as (bx, sid):
-            # A6 blocks split the 64 query heads into two 32-head groups; on
-            # dav-3510 the two AIVs of one block split those 64 heads instead.
-            head_group = bx // min(nq, 32) if a6 else 0
-            base = bx % min(nq, 32) if a6 else bx
-            head_base = head_group * 32 if a6 else sid * 32
+        with T.MixedKernel(grid, sids=1) as (bx, sid):
+            # A6 blocks split the 64 query heads into two 32-head groups.
+            head_group = bx // min(nq, 32)
+            base = bx % min(nq, 32)
+            head_base = head_group * 32
             q_l1 = T.alloc_l1((q_slots, m_rows, 512), "bfloat16")
-            if a6:
-                kv_l1 = T.alloc_l1((kv_rows, 512), "bfloat16")
-            else:
-                kv_l1_0 = T.alloc_l1((32, 512), "bfloat16")
-                kv_l1_1 = T.alloc_l1((32, 512), "bfloat16")
+            kv_l1 = T.alloc_l1((kv_rows, 512), "bfloat16")
             s_l1 = T.alloc_l1((m_rows, 64), "bfloat16")
             aq = T.alloc_l0a((m_rows, 128), "bfloat16")
             bq = T.alloc_l0b((64, 128), "bfloat16")
@@ -372,7 +359,7 @@ def sparse_attention(
             kv = T.alloc_shared((kv_rows, 1 if decode else 512), "bfloat16")
             raw8 = T.alloc_shared((kv_rows, 544 if decode else 1), "uint8")
             raw4 = T.alloc_shared((kv_rows, 288 if decode and extra_fp4 and extra_topk else 1), "uint8")
-            scales = T.alloc_shared((2048 if decode and a6 else (1024 if decode else 1),), "bfloat16")
+            scales = T.alloc_shared((2048 if decode else 1,), "bfloat16")
             nz = T.alloc_shared((nz_rows, 512), "bfloat16")
             p = T.alloc_shared((32, 64), "float32")
             s = T.alloc_shared((32, 64), "bfloat16")
@@ -395,29 +382,16 @@ def sparse_attention(
             if not direct_query_masks:
                 smaller = T.alloc_shared((32,), "uint32")
                 larger = T.alloc_shared((32,), "uint32")
-            # One AIV on A6 owns the only word; dav-3510 packs both AIV words
-            # into one uint64 so the AIC observes either sub-core's delta.
-            ss = T.alloc_ss((1 if a6 else 2,), "uint32")
-            if not a6:
-                ss_pairs = T.view(ss, shape=(1,), dtype="uint64")
+            # The single AIV owns the only word; the AIC observes its delta.
+            ss = T.alloc_ss((1,), "uint32")
             ss_result = T.alloc_ss((1,), "uint32")
-            if a6:
-                T.annotate_buffer_addresses(
-                    {
-                        kv_l1: 0,
-                        q_l1: 262144,
-                        s_l1: 393216,
-                    }
-                )
-            else:
-                T.annotate_buffer_addresses(
-                    {
-                        kv_l1_0: 0,
-                        q_l1: 131072,
-                        kv_l1_1: 262144,
-                        s_l1: 393216,
-                    }
-                )
+            T.annotate_buffer_addresses(
+                {
+                    kv_l1: 0,
+                    q_l1: 262144,
+                    s_l1: 393216,
+                }
+            )
             T.annotate_layout(
                 {
                     aq: make_ascend_major_k_layout(aq),
@@ -428,14 +402,7 @@ def sparse_attention(
                     nz: make_ascend_compact_nz_layout(nz),
                     s: make_ascend_compact_nz_layout(s),
                     p: make_ascend_l0c_layout(p),
-                    **(
-                        {kv_l1: make_ascend_major_k_layout(kv_l1)}
-                        if a6
-                        else {
-                            kv_l1_0: make_ascend_major_k_layout(kv_l1_0),
-                            kv_l1_1: make_ascend_major_k_layout(kv_l1_1),
-                        }
-                    ),
+                    kv_l1: make_ascend_major_k_layout(kv_l1),
                 }
             )
             if q_prefetch:
@@ -448,15 +415,15 @@ def sparse_attention(
                 {
                     # Query slots are explicit in the shape; keep one physical allocation.
                     q_l1: 1,
-                    **({kv_l1: 4} if a6 else {kv_l1_0: 4, kv_l1_1: 4}),
+                    kv_l1: 4,
                     s_l1: 2,
                     aq: 4,
                     bq: 4,
                     cq: 1,
                     cpv: 1,
-                    # A6 gathers 64 rows per AIV, so the KV ring uses two
+                    # The AIV gathers 64 rows per tile, so the KV ring uses two
                     # versions to stay inside the 376 KiB UB budget.
-                    kv: 1 if decode else (2 if a6 else 3),
+                    kv: 1 if decode else 2,
                     raw8: 3 if decode else 1,
                     raw4: 3 if decode and extra_fp4 and extra_topk else 1,
                     nz: 1,
@@ -507,10 +474,7 @@ def sparse_attention(
                 k = step % nb
                 qidx = base + job * 32
                 if q_prefetch and k == 0:
-                    if a6:
-                        T.copy(Q[qidx, head_base : head_base + 32, :], q_l1[job % q_slots, :, :])
-                    else:
-                        T.copy(Q[qidx, :, :], q_l1[job % q_slots, :, :])
+                    T.copy(Q[qidx, head_base : head_base + 32, :], q_l1[job % q_slots, :, :])
                 # Flat execution needs the producer tiles before their consumers.
                 if not pipeline_stages:
                     extra = k >= nb0
@@ -573,33 +537,18 @@ def sparse_attention(
                                     )
                                     dst0 = T.simd.vsstb(x0, dst0, config, nd_mask, update=True)
                                     dst1 = T.simd.vsstb(x1, dst1, config, nd_mask, update=True)
-                    if a6:
-                        T.copy(nz[:kv_rows, :], kv_l1)
-                    elif sid == 0:
-                        T.copy(nz[:32, :], kv_l1_0)
-                    else:
-                        T.copy(nz[:32, :], kv_l1_1)
+                    T.copy(nz[:kv_rows, :], kv_l1)
                 with T.Stage(4 + q_lead_shift if pipeline_stages else 0):
                     # Adjacent Cube configuration regions follow physical phase.
                     if not q_prefetch and k == 0:
-                        if a6:
-                            T.copy(Q[qidx, head_base : head_base + 32, :], q_l1[0, :, :])
-                        else:
-                            T.copy(Q[qidx, :, :], q_l1[0, :, :])
+                        T.copy(Q[qidx, head_base : head_base + 32, :], q_l1[0, :, :])
                     T.set_mmad_direction("m")
                     for d in T.Pipelined(4, num_stages=4):
                         T.copy(q_l1[job % q_slots, :, d * 128 : (d + 1) * 128], aq)
                         with T.Task():
-                            if a6:
-                                T.copy(kv_l1[:, d * 128 : (d + 1) * 128], bq)
-                            else:
-                                T.copy(kv_l1_0[:, d * 128 : (d + 1) * 128], bq[:32, :], l0_pitch=4)
-                                T.copy(kv_l1_1[:, d * 128 : (d + 1) * 128], bq[32:, :], l0_pitch=4)
+                            T.copy(kv_l1[:, d * 128 : (d + 1) * 128], bq)
                         T.gemm(aq, bq, cq, transpose_B=True, clear_accum=d == 0, unit_flag_ctrl=T.if_then_else(d == 3, 3, 2))
-                    if a6:
-                        T.copy(cq, p, unit_flag_ctrl=3)
-                    else:
-                        T.dual_copy(cq, p, unit_flag_ctrl=3)
+                    T.copy(cq, p, unit_flag_ctrl=3)
                     if k == 0:
                         with T.SimdVF():
                             T.fill(maxima, -3.4028234663852886e38)
@@ -640,10 +589,7 @@ def sparse_attention(
                             )
                         else:
                             softmax_vf(False, smaller, larger, p, s, maxima, sums, scaling_max, factors, delta)
-                    if a6:
-                        T.copy(s, s_l1)
-                    else:
-                        T.copy(s[:32, :], s_l1[sid * 32 : sid * 32 + 32, :])
+                    T.copy(s, s_l1)
                     if not pipeline_stages:
                         ss[sid] = T.Cast("uint32", delta[0] > 6.0 / scale)
                     if k == nb - 1:
@@ -696,18 +642,12 @@ def sparse_attention(
                         pv_flag = T.alloc_var("int32", init=T.if_then_else(k == nb - 1, 3, 2))
                     for _pv_region in T.Pipelined(1, num_stages=4):
                         T.copy(s_l1, aq[:, :64])
-                        if a6:
-                            clear = T.alloc_var("int32", init=T.Cast("int32", ss[0] != T.uint32(0)))
-                        else:
-                            clear = T.alloc_var("int32", init=T.Cast("int32", ss_pairs[0] != T.uint64(0)))
+                        clear = T.alloc_var("int32", init=T.Cast("int32", ss[0] != T.uint32(0)))
                         ss_result[0] = T.Cast("uint32", clear)
                         for _pv_branches in T.serial(1):
                             if ss_result[0] != T.uint32(0):
                                 for d in T.Pipelined(4, num_stages=2):
-                                    if a6:
-                                        T.copy(cpv[d, :, :], out)
-                                    else:
-                                        T.dual_copy(cpv[d, :, :], out)
+                                    T.copy(cpv[d, :, :], out)
                                     if emitted > 0:
                                         scale_output_vf(True, d, factors, out, accum)
                                     else:
@@ -715,27 +655,16 @@ def sparse_attention(
                                 emitted = emitted + 1
                                 for d in T.Pipelined(4, num_stages=2):
                                     with T.Task():
-                                        if a6:
-                                            T.copy(kv_l1[:, d * 128 : (d + 1) * 128], bv)
-                                        else:
-                                            T.copy(kv_l1_0[:, d * 128 : (d + 1) * 128], bv[:32, :], l0_pitch=8)
-                                            T.copy(kv_l1_1[:, d * 128 : (d + 1) * 128], bv[32:, :], l0_pitch=8)
+                                        T.copy(kv_l1[:, d * 128 : (d + 1) * 128], bv)
                                     pv_gemm(k, pv_flag if nb == 2 else 0, True, d, aq, bv, cpv)
                             else:
                                 for d in T.Pipelined(4, num_stages=2):
                                     with T.Task():
-                                        if a6:
-                                            T.copy(kv_l1[:, d * 128 : (d + 1) * 128], bv)
-                                        else:
-                                            T.copy(kv_l1_0[:, d * 128 : (d + 1) * 128], bv[:32, :], l0_pitch=8)
-                                            T.copy(kv_l1_1[:, d * 128 : (d + 1) * 128], bv[32:, :], l0_pitch=8)
+                                        T.copy(kv_l1[:, d * 128 : (d + 1) * 128], bv)
                                     pv_gemm(k, pv_flag if nb == 2 else 0, k == 0, d, aq, bv, cpv)
                     if last_output:
                         for d in T.Pipelined(4, num_stages=2):
-                            if a6:
-                                T.copy(cpv[d, :, :], out, unit_flag_ctrl=3)
-                            else:
-                                T.dual_copy(cpv[d, :, :], out, unit_flag_ctrl=3)
+                            T.copy(cpv[d, :, :], out, unit_flag_ctrl=3)
                             if emitted > 0:
                                 final_output_vf(True, d, denorm, out, accum, final)
                             else:

@@ -23,7 +23,11 @@ def dequantize(raw, scales, nz, fp4, rows=32, pitch=33):
         else:
             row_indices = T.simd.vmuls(T.simd.vshrs(arange, 4), 528)
             scale_indices = T.simd.vadd(arange, row_indices)
-            for row in T.unroll(rows // 8, unroll_factor=1):
+            # A6: keep fully unrolled. The gather base steps by 8 rows x 544 B =
+            # 4352 B per iteration; a `#pragma unroll 1` VF loop with a >= 2048 B
+            # address stride computes a negative UB address after the first
+            # iteration in the A6 toolchain/simulator.
+            for row in T.unroll(rows // 8):
                 packed = T.simd.vgather2(raw[row * 8, 512], scale_indices, m16)
                 clamped = T.simd.vmins(packed, 0xE0)
                 bits = T.simd.vshls(clamped, 7)

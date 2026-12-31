@@ -1,4 +1,4 @@
-# GLM DSA forward on Ascend 950
+# GLM DSA forward on Ascend 960 (A6)
 
 This directory contains the DSL kernel (`core.py`), standalone example (`example_glm_dsa.py`), correctness tests (`test_glm_dsa.py`), and this README. The implementation follows the per-head Q/K/V contract below.
 
@@ -24,7 +24,7 @@ B, sq, and T are supplied to the builder and specialized at compilation. The tar
 
 `glm_dsa_fwd` constructs the device function. A task handles one query and a group of heads, with four heads per task by default. `pick_num_blocks` selects up to the available Cube core count. Each core loops over exactly its valid tasks, so task counts need not be divisible by the grid size.
 
-Each head gathers 128 selected KV positions per tile and runs QK, masking, online softmax, and PV. K and V retain separate gathers in that order. Scores, running statistics, and the output numerator use FP32; probabilities used by PV and the final output use BF16. The store writes query-major output directly. Each AIV writes a disjoint half of 128 output columns.
+Each head gathers 128 selected KV positions per tile and runs QK, masking, online softmax, and PV. K and V retain separate gathers in that order. Scores, running statistics, and the output numerator use FP32; probabilities used by PV and the final output use BF16. The store writes query-major output directly. The single A6 AIV writes the full 128-column output row.
 
 Cube M contains 16 copies of the same query. The two-stage pipeline and five Cube `PIPE_ALL` barriers are retained. Changing those barriers requires separate correctness and performance validation.
 

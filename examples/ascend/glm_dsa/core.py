@@ -1,4 +1,4 @@
-"""GLM-5.3 DSA (DeepSeek Sparse Attention) forward on Ascend 950 (A5).
+"""GLM-5.3 DSA (DeepSeek Sparse Attention) forward on Ascend 960 (A6).
 
 Static attributes: ``num_heads = 64``, ``head_dim = 256``, softmax scale
 ``0.0625`` (``1 / sqrt(head_dim)``), ``index_topk = 2048``, ``dropout = 0``.
@@ -156,8 +156,10 @@ def glm_dsa_fwd(
     CHUNK_ROWS = 16
     PIPELINE_STAGES = 2
     M_PAD = 16  # Cube M granularity; every row carries the same query vector.
-    ROWS_PER_AIV = M_PAD // 2
-    KV_ROWS_PER_AIV = BLOCK_TOP_K // 2
+    # A6 (Ascend 960DT) pairs each AIC with a single AIV (1:1 core ratio), so
+    # the one AIV owns the whole M tile and gathers the full KV tile.
+    ROWS_PER_AIV = M_PAD
+    KV_ROWS_PER_AIV = BLOCK_TOP_K
     VECTOR_LANES = 64  # Ascend fp32 SIMD lane count
 
     assert batch_size > 0 and seq_len > 0 and kv_len > 0, "batch_size, seq_len and kv_len must be positive"
@@ -195,7 +197,7 @@ def glm_dsa_fwd(
 
     @T.macro
     def gather_rows(src, batch_id, query_id, head, block_base, valid_count, sid, indices_src, raw_ub, nz_ub, l1):
-        """Each AIV gathers one half of the sparse tile.
+        """The single AIV gathers the whole sparse tile.
 
         Lanes at or past ``valid_count`` re-gather the last valid position rather
         than being skipped.  Their probabilities are zero, but the row still
@@ -240,11 +242,9 @@ def glm_dsa_fwd(
         is indexed by KV position. This fallback keeps scalar lookups; aligned
         full-tile lengths within the UB budget use _vector_mask_penalty instead.
 
-        Every AIV covers the whole ``BLOCK_TOP_K`` block: the dual copy splits
-        ``qk_acc_l0c`` along M only, so each AIV's ``S_ub`` rows still span all
-        ``BLOCK_TOP_K`` KV columns.  The gather divides the rows between the two
-        AIVs, but the flag vector must not -- a half-filled vector would mask
-        the other AIV's columns as well as its own.
+        The single AIV covers the whole ``BLOCK_TOP_K`` block: the L0C->UB copy
+        transfers the full tile, so its ``S_ub`` rows span all ``BLOCK_TOP_K``
+        KV columns and the gather fills every row.
 
         The lane order must match ``gather_rows``: a paired DMA lands the smaller
         KV position in ``lane0``, so the mask is looked up through the same
@@ -381,7 +381,7 @@ def glm_dsa_fwd(
                     S.vsts(O_ub[row, column], updated, full, "NORM_B32")
 
     @T.macro
-    def finalize_output(O_ub, O_cast_ub, l_ub, O, batch_id, query_id, head, sid):
+    def finalize_output(O_ub, O_cast_ub, l_ub, O, batch_id, query_id, head):
         # Normalize in FP32, convert to BF16, then store the single live row.
         # A fully masked query has l == 0; clamp the denominator so it emits
         # zeros instead of dividing by zero.
@@ -393,16 +393,9 @@ def glm_dsa_fwd(
                 normalized = S.vdiv(S.vld(O_ub[0, column], "NORM"), safe_denominator, full)
                 packed = S.vcvt(normalized, DTYPE, full, sat=False)
                 S.vsts(O_cast_ub[0, column], packed, full, "PK_B32")
-        # Every M row is a copy of the same query, so row 0 holds the same values
-        # on both AIVs.  Split the store by column rather than guarding it with
-        # ``sid == 0``: InsertSync rejects a sid-guarded MTE3 because both AIV
-        # programs then carry a write to the same region (AIV0.MTE3 -> AIV1.MTE3,
-        # distance 0).  Disjoint column halves need no cross-AIV ordering.
-        half = HEAD_DIM // 2
-        T.copy(
-            O_cast_ub[0, sid * half : (sid + 1) * half],
-            O[batch_id, query_id, head, sid * half : (sid + 1) * half],
-        )
+        # Every M row is a copy of the same query, so row 0 holds the result.
+        # The single A6 AIV stores the full row.
+        T.copy(O_cast_ub[0, :], O[batch_id, query_id, head, :])
 
     # -- auto-scheduled Cube + Vector kernel ------------------------------
 
@@ -415,7 +408,7 @@ def glm_dsa_fwd(
         Mask: T.Buffer((batch_size, 1, seq_len, kv_len), "uint8"),
         O: T.Buffer((batch_size, seq_len, NUM_HEADS, HEAD_DIM), DTYPE),
     ):
-        with T.MixedKernel(NUM_BLOCKS) as (core_id, sid):
+        with T.MixedKernel(NUM_BLOCKS, sids=1) as (core_id, sid):
             Q_l1 = T.alloc_l1((M_PAD, HEAD_DIM), DTYPE)
             K_l1 = T.alloc_l1((BLOCK_TOP_K, HEAD_DIM), DTYPE)
             V_l1 = T.alloc_l1((BLOCK_TOP_K, HEAD_DIM), DTYPE)
@@ -531,10 +524,9 @@ def glm_dsa_fwd(
                 for head_offset in T.serial(HEADS_PER_TASK):
                     head = head_start + head_offset
                     # Every padded M row carries the same query vector, so all
-                    # 16 Cube rows -- and both AIVs -- compute the same result.
-                    # GM->UB row copies followed by one UB->L1 copy keep the
-                    # ND2NZ conversion on a full 16-row tile.
-                    # AIV0 owns the full Q tile; two writers would overlap in L1.
+                    # 16 Cube rows compute the same result. GM->UB row copies
+                    # followed by one UB->L1 copy keep the ND2NZ conversion on a
+                    # full 16-row tile.
                     if sid == 0:
                         for row in range(M_PAD):
                             T.copy(Q[batch_id, head, query_id, :], Q_ub[row, :])
@@ -570,7 +562,7 @@ def glm_dsa_fwd(
                             T.ascend_pipe_barrier("PIPE_ALL")
                             T.gemm(Q_l1, K_l1, qk_acc_l0c, transpose_B=True, clear_accum=True)
                             T.ascend_pipe_barrier("PIPE_ALL")
-                        T.dual_copy(qk_acc_l0c, S_ub)
+                        T.copy(qk_acc_l0c, S_ub)
 
                         # Fetch V while the softmax runs; K and V are independent.
                         gather_rows(
@@ -611,7 +603,7 @@ def glm_dsa_fwd(
                                 Indices,
                             )
                         softmax_pack(S_ub, P_nz_ub, m_ub, l_ub, alpha_ub, old_m_ub, penalty_ub)
-                        T.dual_copy(P_nz_ub[:ROWS_PER_AIV, :], P_l1)
+                        T.copy(P_nz_ub[:ROWS_PER_AIV, :], P_l1)
                         # Keep PV operand loads and GEMM in one Cube task.
                         with T.Cube():
                             T.ascend_pipe_barrier("PIPE_ALL")
@@ -622,12 +614,12 @@ def glm_dsa_fwd(
                             T.ascend_pipe_barrier("PIPE_ALL")
 
                         if NUM_TOPK_BLOCKS > 1:
-                            T.dual_copy(pv_acc_l0c, O_tmp_ub)
+                            T.copy(pv_acc_l0c, O_tmp_ub)
                             accumulate_output(O_ub, O_tmp_ub, alpha_ub)
                         else:
-                            T.dual_copy(pv_acc_l0c, O_ub)
+                            T.copy(pv_acc_l0c, O_ub)
 
-                    finalize_output(O_ub, O_cast_ub, l_ub, O, batch_id, query_id, head, sid)
+                    finalize_output(O_ub, O_cast_ub, l_ub, O, batch_id, query_id, head)
 
     return main
 
