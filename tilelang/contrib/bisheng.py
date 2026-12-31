@@ -159,8 +159,26 @@ def get_bisheng_compile_options(
     result = ["-O2", "-fPIC", "-std=c++20", "-mllvm", "-cce-aicore-dcpreload-args=false"]
     if resolved_arch:
         result.append(f"--npu-arch={resolved_arch}")
+    if resolved_arch in ("dav-9201", "dav-9202", "dav-920r1", "dav-920r2"):
+        result.append("-D__BISHENG_CCEC__")
     result.extend(normalize_options(options))
     return result
+
+
+@cache
+def supports_cvlink_mmap_flag(bisheng_path: str) -> bool:
+    """Whether the selected Bisheng accepts ``--cce-disable-device-cvlink-mmap``.
+
+    A6 (dav-9201/9202) toolchains reject the option as unsupported. It is only
+    a linker performance hint for distributed filesystems, so omit it when the
+    compiler does not know it.
+    """
+    timeout = env.get_compile_timeout_seconds()
+    try:
+        output = subprocess.check_output([bisheng_path, "--help"], stderr=subprocess.STDOUT, text=True, timeout=timeout)
+    except (subprocess.SubprocessError, OSError):
+        return False
+    return "--cce-disable-device-cvlink-mmap" in output
 
 
 def _run_command(command: list[str], code: str, verbose: bool, stage: str) -> None:
@@ -219,15 +237,16 @@ def compile_ascend(
         os.makedirs(output_dir, exist_ok=True)
 
     compile_options = get_bisheng_compile_options(npu_arch, options)
+    bisheng_path = find_bisheng_path()
     compile_command = [
-        find_bisheng_path(),
+        bisheng_path,
         *compile_options,
         "--cce-aicore-only",
-        "--cce-disable-device-cvlink-mmap",  # Avoid ld.lld mmap write amplification on distributed FS
-        temp_code,
-        "-o",
-        file_target,
     ]
+    if supports_cvlink_mmap_flag(bisheng_path):
+        # Avoid ld.lld mmap write amplification on distributed FS
+        compile_command.append("--cce-disable-device-cvlink-mmap")
+    compile_command += [temp_code, "-o", file_target]
     _run_command(compile_command, code, verbose, "device compilation")
 
     with open(file_target, "rb") as f:

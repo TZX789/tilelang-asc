@@ -29,7 +29,7 @@ struct BufferPlacementInfo {
 
 inline BufferPlacementInfo GetBufferPlacementInfo(const std::string &scope) {
   if (scope == "shared.dyn")
-    return {32, kAscendUBMemoryBytes};
+    return {32, GetAscendUBMemoryBytes()};
   if (scope == "shared.l1")
     return {512, kAscendL1MemoryBytes};
   if (scope == "shared.l0a" || scope == "shared.l0b")

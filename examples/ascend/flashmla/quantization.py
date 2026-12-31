@@ -4,7 +4,7 @@ import tilelang.ascend.language as T
 
 
 @T.macro
-def dequantize(raw, scales, nz, fp4):
+def dequantize(raw, scales, nz, fp4, rows=32, pitch=33):
     with T.SimdVF():
         m16 = T.simd.pset(16)
         m8 = T.simd.pset(8)
@@ -12,7 +12,7 @@ def dequantize(raw, scales, nz, fp4):
         if fp4:
             row_indices = T.simd.vshls(T.simd.vshrs(arange, 5), 8)
             scale_indices = T.simd.vadd(arange, row_indices)
-            for row in T.unroll(8, unroll_factor=1):
+            for row in T.unroll(rows // 4, unroll_factor=1):
                 packed_bits = T.simd.vgather2(raw[row * 4, 256], scale_indices, m16)
                 packed = T.reinterpret("float8_e4m3fnx256", packed_bits)
                 even = T.simd.vcvt(packed, "float32", m16, part=0)
@@ -23,13 +23,13 @@ def dequantize(raw, scales, nz, fp4):
         else:
             row_indices = T.simd.vmuls(T.simd.vshrs(arange, 4), 528)
             scale_indices = T.simd.vadd(arange, row_indices)
-            for row in T.unroll(4, unroll_factor=1):
+            for row in T.unroll(rows // 8, unroll_factor=1):
                 packed = T.simd.vgather2(raw[row * 8, 512], scale_indices, m16)
                 clamped = T.simd.vmins(packed, 0xE0)
                 bits = T.simd.vshls(clamped, 7)
                 T.simd.vsts(scales[row * 128], T.reinterpret("bfloat16x128", bits), m16)
         T.simd.mem_bar("VST_VLD")
-        for row in T.unroll(32, unroll_factor=1):
+        for row in T.unroll(rows, unroll_factor=1):
             sf = T.alloc_local((4,), "bfloat16x128")
             if not fp4:
                 sf01 = T.simd.vld(scales[row * 16], "E2B_B16")
@@ -47,7 +47,7 @@ def dequantize(raw, scales, nz, fp4):
                     packed = T.reinterpret("float4_e2m1fnx512", bits)
                     value = T.simd.vcvt(packed, "bfloat16", m16, part=0)
                     dequant = T.simd.vmul(value, scale, m16)
-                    T.simd.vsstb(dequant, nz[row, chunk * 128], 33 << 16, m16)
+                    T.simd.vsstb(dequant, nz[row, chunk * 128], pitch << 16, m16)
                 else:
                     bits = T.simd.vld(raw[row, chunk * 128], "UNPK_B8")
                     packed = T.reinterpret("float8_e4m3fnx256", bits)
@@ -57,4 +57,4 @@ def dequantize(raw, scales, nz, fp4):
                     data_bits = T.simd.vor(even_bits, T.reinterpret("uint32x64", odd))
                     value = T.reinterpret("bfloat16x128", data_bits)
                     dequant = T.simd.vmul(value, sf[chunk], m16)
-                    T.simd.vsstb(dequant, nz[row, chunk * 128], 33 << 16, m16)
+                    T.simd.vsstb(dequant, nz[row, chunk * 128], pitch << 16, m16)

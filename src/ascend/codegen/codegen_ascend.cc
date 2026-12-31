@@ -411,6 +411,11 @@ static std::string GetAscendFP8ScalarValueType(DataType type) {
   if (type.is_float8_e5m2()) {
     return "tl::float_e5m2_t";
   }
+  if (type.is_float8_e8m0fnu()) {
+    // A6 SIMT conversions carry E8M0 as the native 8-bit value type; the
+    // float_e4m3_t/float_e5m2_t wrappers only model OCP FP8 arithmetic.
+    return "float8_e8m0_t";
+  }
   LOG(FATAL) << "Unsupported Ascend scalar fp8 conversion type " << type;
   return "";
 }
@@ -3149,8 +3154,9 @@ void CodeGenTileLangAscend::VisitStmt_(const AllocBufferNode *op) {
     stream << " *" << vid << " = (" << qualifier << " ";
     PrintType(dtype, stream);
     if (tl::IsSSBuffer(op->buffer)) {
-      ICHECK(kernel_mode_ == AscendKernelMode::kMix && mix_aiv_count_ == 2)
-          << "SS buffers require a MIX kernel with two AIVs";
+      ICHECK(kernel_mode_ == AscendKernelMode::kMix &&
+             (mix_aiv_count_ == 1 || mix_aiv_count_ == 2))
+          << "SS buffers require a MIX kernel with one or two AIVs";
       auto elements = GetRef<AllocBuffer>(op).ConstantAllocationSize();
       ICHECK(elements.has_value() && elements.value() > 0 &&
              elements.value() <= 3072 / dtype.bytes())
@@ -3391,6 +3397,19 @@ void CodeGenTileLangAscend::VisitExpr_(const CastNode *op,
   ICHECK_EQ(target_ty.lanes(), from_ty.lanes());
 
   if (from_ty.is_scalar()) {
+    // A6: bfloat16 <-> E8M0 scalar conversion uses the packed x2 intrinsic.
+    if (from_ty.is_bfloat16() && target_ty.is_float8_e8m0fnu()) {
+      os << "tl::detail::cvt_bfloat16_to_e8m0(";
+      PrintExpr(op->value, os);
+      os << ")";
+      return;
+    }
+    if (from_ty.is_float8_e8m0fnu() && target_ty.is_bfloat16()) {
+      os << "tl::detail::cvt_e8m0_to_bfloat16(";
+      PrintExpr(op->value, os);
+      os << ")";
+      return;
+    }
     if (from_ty.is_float() && from_ty.bits() == 32 &&
         tl::IsAscendVectorizableFP8(target_ty)) {
       os << GetAscendFP8ScalarValueType(target_ty) << "(";
@@ -3601,6 +3620,32 @@ void CodeGenTileLangAscend::VisitExpr_(const CastNode *op,
                           true);
       return;
     }
+  }
+
+  // A6 SIMT conversion instructions for packed FP4/FP8 lane pairs.
+  // bfloat16 <-> E8M0
+  if (from_ty.is_bfloat16() && target_ty.is_float8_e8m0fnu() &&
+      (lanes == 2 || lanes == 4 || lanes == 8)) {
+    PrintVectorizedCast("tl::detail::cvt_bfloat162_to_e8m0x2",
+                        "bfloat16x2_t", "uint16_t", "", true, true);
+    return;
+  }
+  if (from_ty.is_float8_e8m0fnu() && target_ty.is_bfloat16() &&
+      (lanes == 2 || lanes == 4 || lanes == 8)) {
+    PrintVectorizedCast("tl::detail::cvt_e8m0x2_to_bfloat162", "uint16_t",
+                        "bfloat16x2_t", "", true, true);
+    return;
+  }
+  // bfloat16 <-> E2M1 (FP4): only the x2 lane count has a native carrier.
+  if (from_ty.is_bfloat16() && target_ty.is_float4_e2m1fn() && lanes == 2) {
+    PrintVectorizedCast("tl::detail::cvt_bfloat162_to_e2m1x2",
+                        "bfloat16x2_t", "float4_e2m1x2_t", "", true, false);
+    return;
+  }
+  if (from_ty.is_float4_e2m1fn() && target_ty.is_bfloat16() && lanes == 2) {
+    PrintVectorizedCast("tl::detail::cvt_e2m1x2_to_bfloat162",
+                        "float4_e2m1x2_t", "bfloat16x2_t", "", false, true);
+    return;
   }
 
   CodeGenC::VisitExpr_(op, os);

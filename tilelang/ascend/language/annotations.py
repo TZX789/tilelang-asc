@@ -19,15 +19,26 @@ __all__ = [
 _VALID_BUFFER_VERSION_MODES = ("auto", "iteration", "counter", "write_counter")
 
 
-# Physical pools on dav-3510: (base alignment, capacity), in bytes.
-_BUFFER_PLACEMENT_SCOPES = {
-    "shared.dyn": (32, 248 * 1024),
-    "shared.l1": (512, 512 * 1024),
-    "shared.l0a": (512, 64 * 1024),
-    "shared.l0b": (512, 64 * 1024),
-    "shared.l0c": (1024, 256 * 1024),
-    "shared.ss": (32, 3 * 1024),
-}
+# Physical pools: (base alignment, capacity), in bytes. A6 (Ascend 960DT,
+# dav-9201/9202) exposes 376 KiB of UB per AIV; dav-3510 provides 248 KiB.
+_A6_ARCHES = ("dav-9201", "dav-9202", "dav-920r1", "dav-920r2")
+
+
+def _ub_capacity_bytes() -> int:
+    from tilelang.contrib.bisheng import get_npu_arch
+
+    return 385024 if get_npu_arch() in _A6_ARCHES else 248 * 1024
+
+
+def _buffer_placement_scopes() -> dict:
+    return {
+        "shared.dyn": (32, _ub_capacity_bytes()),
+        "shared.l1": (512, 512 * 1024),
+        "shared.l0a": (512, 64 * 1024),
+        "shared.l0b": (512, 64 * 1024),
+        "shared.l0c": (1024, 256 * 1024),
+        "shared.ss": (32, 3 * 1024),
+    }
 
 
 def annotate_layout(layout_map: dict):
@@ -81,12 +92,13 @@ def annotate_buffer_addresses(buffer_addresses: dict):
     addresses = {}
     for buffer, address in buffer_addresses.items():
         scope = buffer.scope()
-        if scope not in _BUFFER_PLACEMENT_SCOPES:
+        placement_scopes = _buffer_placement_scopes()
+        if scope not in placement_scopes:
             raise ValueError(
                 f"annotate_buffer_addresses does not support storage scope {scope!r}; "
                 "expected UB, L1, L0A, L0B, L0C or SS. Place bound L0 scale-factor handles through their data buffer."
             )
-        alignment, capacity = _BUFFER_PLACEMENT_SCOPES[scope]
+        alignment, capacity = placement_scopes[scope]
         if isinstance(address, bool) or not isinstance(address, int) or address < 0 or address % alignment:
             raise ValueError(f"{scope} byte address must be a non-negative integer divisible by {alignment}, got {address!r}")
         if address >= capacity:

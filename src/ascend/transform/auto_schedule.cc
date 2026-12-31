@@ -107,8 +107,8 @@ inline bool HasSimtVF(const tirx::Stmt &stmt) {
 }
 
 inline int64_t GetSharedMemoryLimit(const tirx::Stmt &kernel_body) {
-  return HasSimtVF(kernel_body) ? kAscendUBMemoryBytes - kAscendSimtContextBytes
-                                : kAscendUBMemoryBytes;
+  int64_t ub_bytes = GetAscendUBMemoryBytes();
+  return HasSimtVF(kernel_body) ? ub_bytes - kAscendSimtContextBytes : ub_bytes;
 }
 
 inline int64_t GetL1MemoryLimit(Target target) {
